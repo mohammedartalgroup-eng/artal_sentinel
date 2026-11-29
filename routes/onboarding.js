@@ -2503,6 +2503,9 @@ async function activateGate(session, { byStaff = false, actor = null } = {}) {
   }
 
   const employeeId = Number(r.json.employee_id) || null;
+  // نظام الموظفين أنشأه بقيم «غير معروف» (ميلاد 1900-01-01، بلا آيبان) — نملؤها فوراً
+  // بما قُرئ آلياً من المرفقات الثلاثة. «already» = أُنشئ قبلاً وقد يكون الفريق عدّله: لا نلمسه.
+  const auto = r.json.already ? null : await applyGateDocs(session, employeeId).catch(e => ({ error: e.message }));
   // البوابة تُغلق والرحلة تتّسع لباقي المستندات الأساسية — يكملها لاحقاً من الرابط نفسه
   const required = [...new Set([...requiredList(session), ...rules.BASE_KEYS])].join(',');
   await db.run(
@@ -2518,7 +2521,82 @@ async function activateGate(session, { byStaff = false, actor = null } = {}) {
   db.logActivity(applicant.id, 'أُضيف لنظام الموظفين — اكتملت المرفقات الأساسية', null, `موظف #${employeeId}`, actor || QUICK_ACTOR).catch(() => {});
   db.audit(null, actor || QUICK_ACTOR, 'hire_request_fulfilled', 'applicant', applicant.id, applicant.full_name, line.slice(0, 500), null).catch(() => {});
 
+  if (auto?.error) console.error(`[Onboarding gate → auto apply] #${employeeId}: ${auto.error}`);
   return { code: 200, body: { ok: true, employee_id: employeeId } };
+}
+
+// المصادر التي يوثق بها دون مراجعة: قرأتها الآلة من المستند، أو اشتقّتها قاعدة، أو صحّحها
+// فريق التوظيف. ما كتبه المرشح بيده (user) لا يُرسل تلقائياً — يراجعه الفريق ثم يطبّقه.
+const TRUSTED_SOURCES = new Set(['ocr', 'ai', 'rule', 'hr']);
+
+/**
+ * يملأ ملف الموظف المُنشأ للتو من المرفقات الثلاثة: الميلاد وانتهاء الهوية والجنسية والاسم
+ * الإنجليزي (الهوية)، العنوان (العنوان الوطني)، الآيبان والبنك (الشهادة) — المقروء آلياً فقط.
+ * الاسم العربي لا يُمسّ (أدخلته العمليات وبه يُعرف)، والمنطقة لا تُستنتج من المدينة.
+ * نظام الموظفين يتجاهل الفارغ، فالحقل الذي لم يُقرأ يبقى كما هو هناك.
+ *
+ * @returns {Promise<{applied: string[], typed: string[]}>}
+ */
+async function applyGateDocs(session, employeeId) {
+  if (!employeeId || !artalsys.isConfigured()) return { applied: [], typed: [] };
+  const applicant = await db.get('SELECT id, id_number, full_name FROM applicants WHERE id = ?', [session.applicant_id]);
+  const { fieldsByType } = await loadDocs(session.id);
+
+  const trusted = {};
+  const typed = [];
+  for (const type of GATE_DOCS) {
+    trusted[type] = {};
+    for (const [key, f] of Object.entries(fieldsByType[type] || {})) {
+      if (!f.valid || !String(f.value || '').trim()) continue;
+      if (TRUSTED_SOURCES.has(f.source)) trusted[type][key] = f;
+      else typed.push(rules.fieldDef(type, key)?.label || key);
+    }
+  }
+
+  const { payload } = payloadBuilder.build({
+    applicant: { id: applicant.id, id_number: applicant.id_number },
+    fieldsByType: trusted, employment: null, sessionId: session.id,
+  });
+  const nationalId = String(applicant.id_number);
+  const p = payload.person;
+  const a = payload.address;
+  const sections = {
+    person: { national_id: nationalId, birth_date: p.birth_date, birth_date_hijri: p.birth_date_hijri,
+      national_id_expiry: p.national_id_expiry, nationality: p.nationality, name_en: p.name_en },
+    address: { city: trusted.national_address.city ? a.city : null, street: a.street,
+      building_number: a.building_number, postal_code: a.postal_code },
+    bank: payload.bank,
+  };
+
+  const applied = [];
+  const failed = [];
+  for (const [section, data] of Object.entries(sections)) {
+    const values = Object.entries(data).filter(([k, v]) => k !== 'national_id' && v != null && v !== '');
+    if (!values.length) continue;
+    const body = section === 'person' ? { person: data } : { person: { national_id: nationalId }, [section]: data };
+    try {
+      const r = await artalsys.updateEmployee(employeeId, section, body);
+      if (!r.ok) { failed.push(`${SECTION_LABELS[section]}: ${r.json?.error || `HTTP ${r.status}`}`); continue; }
+      const changes = describeChanges(r.json.changes);
+      await db.run(
+        'INSERT INTO onboarding_sync_log (session_id, applicant_id, employee_id, section, changes, actor) VALUES (?, ?, ?, ?, ?, ?)',
+        [session.id, applicant.id, employeeId, section, JSON.stringify(r.json.changes || {}).slice(0, 60000), 'النظام — من المستندات عند الإضافة']
+      );
+      if (changes.length) applied.push(`${SECTION_LABELS[section]} (${changes.map(c => c.label).join('، ')})`);
+    } catch (e) {
+      failed.push(`${SECTION_LABELS[section]}: ${e.message}`);
+    }
+  }
+
+  const line = [
+    applied.length ? `مُلئ ملفه في نظام الموظفين #${employeeId} مما قُرئ آلياً من مرفقاته: ${applied.join(' · ')}.` : null,
+    typed.length ? `لم يُرسل ما كتبه بيده (${[...new Set(typed)].join('، ')}) — راجعه ثم طبّقه من «تحديث أقسام الملف».` : null,
+    failed.length ? `تعذّر: ${failed.join(' · ')} — طبّقه يدوياً.` : null,
+    'بيانات التوظيف (الراتب والمسمّى والموقع) تُطبَّق من قسمها بعد إدخالها.',
+  ].filter(Boolean).join(' ');
+  db.run('INSERT INTO applicant_notes (applicant_id, content, type, user_name) VALUES (?, ?, ?, ?)',
+    [applicant.id, line.slice(0, 2000), 'follow_up', QUICK_ACTOR]).catch(() => {});
+  return { applied, typed, failed };
 }
 
 // المرشح يضغط «تم» في صفحة المرفقات الثلاثة
