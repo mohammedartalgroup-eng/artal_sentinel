@@ -1694,9 +1694,6 @@ adminRouter.get('/update-preview/:applicantId', async (req, res) => {
 // التطبيق: قسم واحد، ويُسجَّل ما تغيّر فعلاً كما أكّده الطرف الآخر
 adminRouter.post('/update/:applicantId', sendLimiter, async (req, res) => {
   try {
-    if (String(req.body?.section || '') === 'employment' && req.session?.adminRole !== 'manager') {
-      return res.status(403).json({ error: 'تحديث بيانات التوظيف (الراتب والموقع) للمديرين فقط' });
-    }
     const ctx = await updateContext(req, res);
     if (!ctx) return;
     const r = await artalsys.updateEmployee(ctx.employeeId, ctx.section, ctx.body);

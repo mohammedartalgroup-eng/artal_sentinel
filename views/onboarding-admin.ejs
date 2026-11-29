@@ -407,15 +407,15 @@
           <div class="text-xs font-bold text-[#001736] mb-1">تحديث أقسام الملف في نظام الموظفين</div>
           <p class="text-[11px] text-[#43474f] mb-3">
             كل قسم يُحدَّث وحده: تظهر لك القيم الحالية هناك مقابل ما لدينا قبل التطبيق، والفارغ عندنا لا يمسح قيمة هناك.
-            بيانات التوظيف (الراتب والموقع) للمديرين فقط.
+            «تطبيق الكل» يشمل الأقسام الأربعة ومنها بيانات التوظيف (الراتب والموقع).
           </p>
           <div class="flex items-center gap-2 flex-wrap">
-            <!-- الشخصي والعنوان والبنك بمعاينة واحدة وضغطة واحدة؛ التوظيف يبقى وحده للمدير -->
+            <!-- الأقسام الأربعة بمعاينة واحدة وضغطة واحدة — متاحة لكل مستخدمي اللوحة -->
             <button class="ob-btn p" onclick="updateAllPreview(this)">
               <span class="material-symbols-outlined" style="font-size:18px">done_all</span> تطبيق الكل
             </button>
-            <% Object.keys(SECTION_LABELS).forEach(function (key) { const locked = key === 'employment' && adminRole !== 'manager'; %>
-              <button class="ob-btn s" onclick="updatePreview('<%= key %>', this)" <%- locked ? 'disabled title="للمديرين فقط"' : '' %>>
+            <% Object.keys(SECTION_LABELS).forEach(function (key) { %>
+              <button class="ob-btn s" onclick="updatePreview('<%= key %>', this)">
                 <span class="material-symbols-outlined" style="font-size:18px">sync_alt</span> <%= SECTION_LABELS[key] %>
               </button>
             <% }) %>
@@ -1028,8 +1028,8 @@ const updRow = (c) => '<tr><td class="text-[#43474f] whitespace-nowrap">' + escH
   + '<td class="ob-src" dir="auto">' + updFrom(c.from) + '</td>'
   + '<td class="ob-val" dir="auto">' + escHtml(c.to) + '</td></tr>';
 
-// «تطبيق الكل»: معاينة واحدة للشخصي والعنوان والبنك، ثم تطبيق ما فيه فرق فقط
-const UPD_ALL = ['person', 'address', 'bank'];
+// «تطبيق الكل»: معاينة واحدة للأقسام الأربعة، ثم تطبيق ما فيه فرق فقط
+const UPD_ALL = ['person', 'address', 'bank', 'employment'];
 async function updateAllPreview(btn) {
   btn.disabled = true;
   updBox('جارٍ جلب الفرق من النظام الأساسي…', 'info');
@@ -1041,7 +1041,7 @@ async function updateAllPreview(btn) {
       if (!r.ok) throw new Error(j.error || 'تعذّرت المعاينة');
       if (j.changes.length) parts.push(j);
     }
-    if (!parts.length) { updBox('لا فرق — ملف الموظف مطابق لما لدينا في الشخصي والعنوان والبنك.', 'ok'); return; }
+    if (!parts.length) { updBox('لا فرق — ملف الموظف مطابق لما لدينا في الأقسام الأربعة.', 'ok'); return; }
     const total = parts.reduce((n, p) => n + p.changes.length, 0);
     updCurrent = { sections: parts.map(p => p.section), employeeId: parts[0].employeeId };
     document.getElementById('upd-title').textContent = 'تطبيق الكل — الموظف #' + parts[0].employeeId;
