@@ -455,7 +455,7 @@ publicRouter.get('/:token', pageLimiter, async (req, res) => {
     const allSteps = buildSteps(s, byType, fieldsByType, {
       cvUrl: applicant.cv_path ? `/onboarding/${s.token}/cv` : null,
     });
-    // البوابة مفتوحة: الصفحة تعرض المرفقات الثلاثة وحدها وزر «تم» — الباقي يُستكمل لاحقاً
+    // البوابة مفتوحة: الصفحة تعرض المرفقات الأساسية وحدها وزر «تم» — الباقي يُستكمل لاحقاً
     const gate = gateOpen(s) ? { status: s.gate_status, note: s.gate_note || null } : null;
     const steps = gate ? allSteps.filter(x => GATE_DOCS.includes(x.type)).map(x => ({ ...x, required: true })) : allSteps;
     const required = gate ? GATE_DOCS : requiredList(s);
@@ -1959,7 +1959,7 @@ function hireGroupText(entry, link, kind = 'gate') {
     '',
     complete
       ? 'أُضيف لنظام الموظفين وأُرسل له رابط استكمال باقي بياناته ومستنداته.'
-      : 'أُرسل له رابط رفع المرفقات الأساسية (الهوية، الآيبان، العنوان الوطني). لا يُضاف لنظام الموظفين حتى يرفعها.',
+      : 'أُرسل له رابط رفع المرفقات الأساسية (الهوية، الآيبان). لا يُضاف لنظام الموظفين حتى يرفعها.',
     link ? `الرابط: ${link}` : null,
     `بواسطة: ${entry.addedBy || 'لوحة العمليات'}`,
     complete ? (entry.employeeId ? `#موظف_${entry.employeeId}` : null) : `#طلب_${entry.requestId}`,
@@ -2270,16 +2270,18 @@ adminRouter.post('/complete/:applicantId', sendLimiter, async (req, res) => {
 // ═══ بوابة المرفقات الأساسية — طلب إضافة موظف من لوحة العمليات ═══════════════
 //
 //  قرار الموارد البشرية: لا يُضاف موظف لنظام الموظفين ولا تصله بيانات الدخول إلا وله
-//  ثلاثة مرفقات على الأقل: الهوية، الآيبان، العنوان الوطني. فزر «إضافة موظف» هناك صار
+//  مرفقان على الأقل: الهوية والآيبان. فزر «إضافة موظف» هناك صار
 //  طلباً يسألنا (POST /api/hooks/hire-request):
-//    • له الثلاثة وهويته تطابق ← نجيب «جاهز» فيُنشأ فوراً.
-//    • ليست له ← نفتح له رحلةً تعمل «بوابةً»: تعرض الثلاثة وحدها وزر «تم». حين يضغطه
+//    • لهما وهويته تطابق ← نجيب «جاهز» فيُنشأ فوراً.
+//    • ليست له ← نفتح له رحلةً تعمل «بوابةً»: تعرضهما وحدهما وزر «تم». حين يضغطه
 //      والقراءة الآلية سليمة والهوية تطابق ما أدخلته العمليات يُنشأ الموظف هناك.
 //  بعدها يعود المسار المعتاد: يصلنا quick-hire فيُدعى ليسجّل بياناته ويكمل الباقي لاحقاً،
 //  والفريق يراجع ويزامن بأزراره — لا مزامنة تلقائية لبيانات المستندات.
 
-const GATE_DOCS = ['id_iqama', 'iban', 'national_address'];
-const GATE_KEYS = { id_iqama: 'id', iban: 'iban', national_address: 'address' };
+// قرار الموارد البشرية (2026-12-06): الهوية والآيبان فقط — العنوان الوطني صار مع باقي
+// المستندات في رحلة الاستكمال بعد الإضافة (BASE_KEYS)، لا شرطاً للإضافة.
+const GATE_DOCS = ['id_iqama', 'iban'];
+const GATE_KEYS = { id_iqama: 'id', iban: 'iban' };
 const GATE_REQUIRED = GATE_DOCS.join(',');
 
 const gateOpen = (session) => Boolean(session?.hire_request_id)
@@ -2289,7 +2291,7 @@ const gateOpen = (session) => Boolean(session?.hire_request_id)
 const isStubApplicant = (a) => Boolean(a) && a.source === 'لوحة العمليات' && !a.consent_at && !a.email;
 
 /**
- * حالة المرفقات الثلاثة لرحلة: أيها اكتمل، ورقم الهوية المقروء من المستند ومصدره.
+ * حالة المرفقات الأساسية لرحلة: أيها اكتمل، ورقم الهوية المقروء من المستند ومصدره.
  * «اكتمل» بقاعدة الرحلة نفسها (isDone): أكّده المرشح ولم يُرفض، أو اعتمده فريق التوظيف.
  */
 function gateState(session, byType, fieldsByType) {
@@ -2339,7 +2341,7 @@ async function hireRequest(entry, req) {
   rows.sort((x, y) => (Number(y.last_session || 0) - Number(x.last_session || 0)) || (y.id - x.id));
   let applicant = rows[0] || null;
 
-  // ① له المرفقات الثلاثة وهويته في المستند تطابق؟ ← جاهز: يُنشأ هناك فوراً
+  // ① له المرفقات الأساسية وهويته في المستند تطابق؟ ← جاهز: يُنشأ هناك فوراً
   if (applicant && applicant.last_session) {
     const session = await db.get('SELECT * FROM onboarding_sessions WHERE id = ?', [applicant.last_session]);
     const { byType, fieldsByType } = await loadDocs(session.id);
@@ -2370,7 +2372,7 @@ async function hireRequest(entry, req) {
     created = true;
   }
 
-  // ③ الرحلة: الجديدة تطلب الثلاثة وحدها؛ القائمة تبقى بمطلوباتها والبوابة تعرض الثلاثة
+  // ③ الرحلة: الجديدة تطلب الأساسية وحدها؛ القائمة تبقى بمطلوباتها والبوابة تعرض الأساسية
   const { token, sessionId } = await ensureSession(sysReq, applicant, { required: GATE_REQUIRED });
   const before = await db.get('SELECT * FROM onboarding_sessions WHERE id = ?', [sessionId]);
   const first = Number(before.hire_request_id) !== Number(entry.requestId);
@@ -2388,7 +2390,7 @@ async function hireRequest(entry, req) {
   try {
     const leads = require('./leads');
     if (leads.featureOn()) {
-      leadId = await leads.hireRequestLead({ ...entry, stage: 'بانتظار المرفقات الأساسية (الهوية، الآيبان، العنوان الوطني)' }, req);
+      leadId = await leads.hireRequestLead({ ...entry, stage: 'بانتظار المرفقات الأساسية (الهوية، الآيبان)' }, req);
     }
   } catch (e) { console.error('[Onboarding hire-request] lead:', e.message); }
 
@@ -2398,7 +2400,7 @@ async function hireRequest(entry, req) {
       entry.zone ? `الموقع: ${entry.zone}` : null,
       entry.jobTitle ? `المسمّى: ${entry.jobTitle}` : null,
     ].filter(Boolean).join(' · ');
-    const line = `طلبت لوحة العمليات إضافته لنظام الموظفين${details ? ` (${details})` : ''}. لا يُضاف حتى يرفع الهوية والآيبان والعنوان الوطني.`;
+    const line = `طلبت لوحة العمليات إضافته لنظام الموظفين${details ? ` (${details})` : ''}. لا يُضاف حتى يرفع الهوية والآيبان.`;
     db.run('INSERT INTO applicant_notes (applicant_id, content, type, user_name) VALUES (?, ?, ?, ?)',
       [applicant.id, line.slice(0, 2000), 'follow_up', QUICK_ACTOR]).catch(() => {});
     db.logActivity(applicant.id, 'طلب إضافة من لوحة العمليات', null, `طلب #${entry.requestId}`, QUICK_ACTOR).catch(() => {});
@@ -2446,7 +2448,7 @@ async function cancelHireRequest(requestId) {
 }
 
 /**
- * زر «تم»: يفحص المرفقات الثلاثة ومطابقة الهوية ثم يطلب إنشاء الموظف في نظام الموظفين.
+ * زر «تم»: يفحص المرفقات الأساسية ومطابقة الهوية ثم يطلب إنشاء الموظف في نظام الموظفين.
  * byStaff = فريق التوظيف راجع وضغط «تفعيل» — يُغني عن شرط القراءة الآلية لرقم الهوية.
  *
  * @returns {Promise<{code:number, body:object}>}
@@ -2501,7 +2503,7 @@ async function activateGate(session, { byStaff = false, actor = null } = {}) {
 
   const employeeId = Number(r.json.employee_id) || null;
   // نظام الموظفين أنشأه بقيم «غير معروف» (ميلاد 1900-01-01، بلا آيبان) — نملؤها فوراً
-  // بما قُرئ آلياً من المرفقات الثلاثة. «already» = أُنشئ قبلاً وقد يكون الفريق عدّله: لا نلمسه.
+  // بما قُرئ آلياً من المرفقات الأساسية. «already» = أُنشئ قبلاً وقد يكون الفريق عدّله: لا نلمسه.
   const auto = r.json.already ? null : await applyGateDocs(session, employeeId).catch(e => ({ error: e.message }));
   // البوابة تُغلق والرحلة تتّسع لباقي المستندات الأساسية — يكملها لاحقاً من الرابط نفسه
   const required = [...new Set([...requiredList(session), ...rules.BASE_KEYS])].join(',');
@@ -2512,7 +2514,7 @@ async function activateGate(session, { byStaff = false, actor = null } = {}) {
   await recomputeProgress({ ...session, required_docs: required });
   await setLeadStage(session.hire_request_id, `أُضيف لنظام الموظفين #${employeeId} — بانتظار تسجيل بياناته واستكمال ملفه`, { ext_employee_id: employeeId });
 
-  const line = `اكتملت مرفقاته الأساسية (الهوية، الآيبان، العنوان الوطني) وطابقت هويته — أُضيف إلى نظام الموظفين برقم ${employeeId}${byStaff ? ` بتفعيل ${actor || 'فريق التوظيف'}` : ''} وأُرسلت له بيانات الدخول.`;
+  const line = `اكتملت مرفقاته الأساسية (الهوية، الآيبان) وطابقت هويته — أُضيف إلى نظام الموظفين برقم ${employeeId}${byStaff ? ` بتفعيل ${actor || 'فريق التوظيف'}` : ''} وأُرسلت له بيانات الدخول.`;
   db.run('INSERT INTO applicant_notes (applicant_id, content, type, user_name) VALUES (?, ?, ?, ?)',
     [applicant.id, line, 'follow_up', actor || QUICK_ACTOR]).catch(() => {});
   db.logActivity(applicant.id, 'أُضيف لنظام الموظفين — اكتملت المرفقات الأساسية', null, `موظف #${employeeId}`, actor || QUICK_ACTOR).catch(() => {});
@@ -2527,7 +2529,7 @@ async function activateGate(session, { byStaff = false, actor = null } = {}) {
 const TRUSTED_SOURCES = new Set(['ocr', 'ai', 'rule', 'hr']);
 
 /**
- * يملأ ملف الموظف المُنشأ للتو من المرفقات الثلاثة: الميلاد وانتهاء الهوية والجنسية والاسم
+ * يملأ ملف الموظف المُنشأ للتو من المرفقات الأساسية: الميلاد وانتهاء الهوية والجنسية والاسم
  * الإنجليزي (الهوية)، العنوان (العنوان الوطني)، الآيبان والبنك (الشهادة) — المقروء آلياً فقط.
  * الاسم العربي لا يُمسّ (أدخلته العمليات وبه يُعرف)، والمنطقة لا تُستنتج من المدينة.
  * نظام الموظفين يتجاهل الفارغ، فالحقل الذي لم يُقرأ يبقى كما هو هناك.
@@ -2541,7 +2543,8 @@ async function applyGateDocs(session, employeeId) {
 
   const trusted = {};
   const typed = [];
-  for (const type of GATE_DOCS) {
+  // العنوان الوطني ليس من البوابة، لكن من رفعه قبل إضافته يُملأ عنوانه كما كان
+  for (const type of [...GATE_DOCS, 'national_address']) {
     trusted[type] = {};
     for (const [key, f] of Object.entries(fieldsByType[type] || {})) {
       if (!f.valid || !String(f.value || '').trim()) continue;
@@ -2560,7 +2563,7 @@ async function applyGateDocs(session, employeeId) {
   const sections = {
     person: { national_id: nationalId, birth_date: p.birth_date, birth_date_hijri: p.birth_date_hijri,
       national_id_expiry: p.national_id_expiry, nationality: p.nationality, name_en: p.name_en },
-    address: { city: trusted.national_address.city ? a.city : null, street: a.street,
+    address: { city: trusted.national_address?.city ? a.city : null, street: a.street,
       building_number: a.building_number, postal_code: a.postal_code },
     bank: payload.bank,
   };
@@ -2596,7 +2599,7 @@ async function applyGateDocs(session, employeeId) {
   return { applied, typed, failed };
 }
 
-// المرشح يضغط «تم» في صفحة المرفقات الثلاثة
+// المرشح يضغط «تم» في صفحة المرفقات الأساسية
 publicRouter.post('/:token/activate', uploadLimiter, resolveToken, async (req, res) => {
   try {
     const r = await activateGate(req.obSession);
