@@ -115,10 +115,12 @@ async function options({ fresh = false } = {}) {
  * @returns {{status:number, ok:boolean, json:object}} الرد كما هو: 201 أُنشئ،
  *          409 تعارض (هوية أو جوال)، 422 بيانات ناقصة، 503 الاستقبال مطفأ.
  */
-async function pushEmployee(payload, { dryRun = false } = {}) {
+async function pushEmployee(payload, { dryRun = false, actor = null } = {}) {
   return call(`/api/hooks/onboarding/employee${dryRun ? '?dry_run=1' : ''}`, {
     method: 'POST',
-    body: payload,
+    // actor = اسم موظف التوظيف الذي ضغط «إضافة»: يظهر في سجل تعديلات الموظف هناك
+    // («إضافة من منصة التوظيف — بواسطة فلان») لأن الطلب يصل بلا مستخدم.
+    body: actor ? { ...payload, actor } : payload,
     timeout: dryRun ? TIMEOUT_MS : 45000,
   });
 }
@@ -131,10 +133,10 @@ async function pushEmployee(payload, { dryRun = false } = {}) {
  * @returns {{status:number, ok:boolean, json:object}} 200 مع changes، 409 تعارض
  *          (هوية لا تطابق أو جوال لموظف آخر)، 404 لا موظف، 422 بيانات غير صالحة.
  */
-async function updateEmployee(employeeId, section, payload, { dryRun = false } = {}) {
+async function updateEmployee(employeeId, section, payload, { dryRun = false, actor = null } = {}) {
   return call(`/api/hooks/onboarding/employee/${employeeId}${dryRun ? '?dry_run=1' : ''}`, {
     method: 'PATCH',
-    body: { section, ...payload },
+    body: actor ? { section, ...payload, actor } : { section, ...payload },
     timeout: dryRun ? TIMEOUT_MS : 45000,
   });
 }

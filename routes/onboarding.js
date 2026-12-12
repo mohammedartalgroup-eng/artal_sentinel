@@ -1449,7 +1449,7 @@ adminRouter.post('/sync/:applicantId', sendLimiter, async (req, res) => {
 
     let r;
     try {
-      r = await artalsys.pushEmployee(ctx.payload);
+      r = await artalsys.pushEmployee(ctx.payload, { actor: req.session?.adminName || req.session?.adminUser || null });
     } catch (e) {
       // ② فشل النداء نفسه (مهلة، رد مشوّه): لا نصدّق «لم يُنشأ» قبل أن نسأل.
       //    هذا بالضبط ما أنتج نسخاً مكرّرة: خطأ في الرد فوق إنشاء ناجح.
@@ -1696,7 +1696,7 @@ adminRouter.post('/update/:applicantId', sendLimiter, async (req, res) => {
   try {
     const ctx = await updateContext(req, res);
     if (!ctx) return;
-    const r = await artalsys.updateEmployee(ctx.employeeId, ctx.section, ctx.body);
+    const r = await artalsys.updateEmployee(ctx.employeeId, ctx.section, ctx.body, { actor: req.session?.adminName || req.session?.adminUser || null });
     if (!r.ok) return remoteFailure(res, r);
 
     const changes = describeChanges(r.json.changes);
