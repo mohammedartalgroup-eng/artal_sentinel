@@ -1,6 +1,6 @@
 /**
  * waGroup.js
- * نسخة داخلية من موعد المقابلة إلى مجموعة واتساب عبر Wappi.pro.
+ * نسخة داخلية من موعد المقابلة إلى مجموعة واتساب — عبر OpenWA (رقمان بالتبادل) ثم Wappi.pro احتياطاً.
  *
  * لماذا مزوّد ثانٍ بجانب Chatwoot؟ لأن قوالب واتساب المعتمدة تُرسل إلى رقم
  * متقدم واحد، ولا يمكن إرسال قالب إلى مجموعة. المجموعات لا تقبل إلا رسالة
@@ -15,6 +15,7 @@
  */
 
 const M = require('./interviewMsg');
+const openwa = require('./openwa');
 
 const TIMEOUT_MS = 10000;
 
@@ -41,9 +42,12 @@ const cfg = () => ({
              .split(',').map(s => s.trim()).filter(Boolean).slice(0, 5),
 });
 
+const wappiReady = () => { const c = cfg(); return Boolean(c.profile && c.token); };
+
+// المجموعات تُرسل عبر OpenWA أولاً (رقمان بالتبادل — openwa.sendToGroup)، وWappi
+// احتياط أخير إن بقي مضبوطاً. هذا المسار مستقل عن «مزوّد الإرسال» للمتقدمين.
 function isConfigured() {
-  const c = cfg();
-  return Boolean(c.profile && c.token && c.chats.length);
+  return Boolean(cfg().chats.length && (openwa.groupReady() || wappiReady()));
 }
 
 // ملخّص آمن للعرض — بلا أي جزء من الرمز السري
@@ -51,6 +55,8 @@ function status() {
   const c = cfg();
   return {
     configured: isConfigured(),
+    openwa: openwa.groupReady(),
+    wappi: wappiReady(),
     profile: c.profile || '',
     chats: c.chats,
     hasToken: Boolean(c.token),
@@ -63,9 +69,9 @@ function status() {
 //
 //  ⚠️ ترويسة Authorization بلا بادئة Bearer — هكذا يطلبها Wappi، وإضافتها
 //     تُرجع 401 بلا تفسير واضح.
-async function sendMessage(recipient, body) {
+async function sendViaWappi(recipient, body) {
   const c = cfg();
-  if (!isConfigured()) throw new Error('تكامل Wappi غير مهيأ');
+  if (!wappiReady()) throw new Error('تكامل Wappi غير مهيأ');
 
   let res;
   try {
@@ -99,6 +105,63 @@ async function sendMessage(recipient, body) {
 
   const id = data?.task_id || data?.message_id || data?.id || '';
   return { id: String(id || '') };
+}
+
+/**
+ * إرسال نص إلى مجموعة: أول رقم OpenWA متصل، ثم Wappi إن فشلت أرقام OpenWA كلها.
+ * يرمي إن فشل الجميع. كل محاولة تُسجَّل في سجل الاستقرار (نوع group).
+ * @returns {{id:string, via:string}}  via = اسم الرقم الذي أرسل (artal-sys / artal / wappi)
+ */
+async function sendMessage(recipient, body) {
+  const waLog = require('./waLog');
+  let owErr = null;
+
+  if (openwa.groupReady()) {
+    const t0 = Date.now();
+    try {
+      const r = await openwa.sendToGroup({ chatId: recipient, text: body });
+      const switched = r.failover.length
+        ? `أرسل ${r.label} بدلاً من ${r.failover.map(f => `${f.label} (${f.reason})`).join('، ')}` : '';
+      if (switched) console.warn(`[WaGroup] failover — ${switched}`);
+      await waLog.record({
+        provider: 'openwa', kind: 'group', outcome: 'sent', attempts: r.attempts,
+        errorCode: r.failover.length ? 'FAILOVER' : r.lastError?.code,
+        error: switched || r.lastError?.detail, latencyMs: Date.now() - t0, ref: r.messageId,
+      });
+      return { id: r.messageId, via: r.label };
+    } catch (e) {
+      owErr = e;
+      if (!wappiReady()) {
+        await waLog.record({
+          provider: 'openwa', kind: 'group', outcome: 'failed', attempts: e.attempts || 1,
+          errorCode: e.status ? `HTTP_${e.status}` : (e.code || 'ERROR'), error: e.message, latencyMs: Date.now() - t0,
+        });
+        throw e;
+      }
+      console.warn(`[WaGroup] OpenWA failed, trying Wappi — ${e.message}`);
+    }
+  }
+
+  const t0 = Date.now();
+  try {
+    const r = await sendViaWappi(recipient, body);
+    if (owErr) {
+      await waLog.record({
+        provider: 'openwa', kind: 'group', outcome: 'sent', attempts: owErr.attempts || 1,
+        errorCode: 'FAILOVER', error: `أرسل Wappi بعد فشل OpenWA — ${owErr.message}`, latencyMs: Date.now() - t0, ref: r.id,
+      });
+    }
+    return { id: r.id, via: 'wappi' };
+  } catch (e) {
+    if (owErr) {
+      await waLog.record({
+        provider: 'openwa', kind: 'group', outcome: 'failed', attempts: (owErr.attempts || 1) + 1,
+        errorCode: 'ALL_FAILED', error: `${owErr.message} · Wappi: ${e.message}`, latencyMs: Date.now() - t0,
+      });
+      throw new Error(`${owErr.message} · ثم Wappi: ${e.message}`);
+    }
+    throw e;
+  }
 }
 
 // ─── نص المجموعة ─────────────────────────────────────────────────────────────
@@ -160,7 +223,7 @@ async function notifyGroup({ vars, phone, interview, kind, actor }) {
   return chats.map((chatId, i) => {
     const s = settled[i];
     if (s.status === 'fulfilled') {
-      console.log(`[WaGroup] sent — ${chatId}${s.value.id ? ` (${s.value.id})` : ''}`);
+      console.log(`[WaGroup] sent via ${s.value.via} — ${chatId}${s.value.id ? ` (${s.value.id})` : ''}`);
       return { chatId, status: 'sent', ref: s.value.id };
     }
     const reason = s.reason?.message || 'خطأ غير معروف';

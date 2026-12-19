@@ -1572,6 +1572,9 @@ router.get('/settings', requireManager, async (req, res) => {
       ? await openwa.session().catch(e => ({ error: e.message }))
       : null;
     const waStats = await require('../utils/waLog').stats();
+    // أرقام المجموعات بالترتيب وحالتها الحية — تعذّرها لا يمنع فتح الصفحة
+    const waGroupNumbers = await openwa.groupSessionsStatus().catch(() => []);
+    const openwaBackup = openwa.isConfigured() ? await openwa.backupSessionsStatus().catch(() => []) : [];
 
     // نسخة القوالب المحفوظة: فتح الصفحة و Chatwoot يعمل يحدّثها وحده — بلا
     // زر. وصول قائمة الصناديق أعلاه هو الدليل أنه يعمل، فلا انتظار مهلة ثانية.
@@ -1596,8 +1599,10 @@ router.get('/settings', requireManager, async (req, res) => {
       mailStatus: mailer.status(),
       chatwootStatus: { ...chatwoot.status(), inbox: chatwoot.inboxFor(settings) },
       waInboxes,
-      openwaStatus: { ...openwa.status(), session: openwaSession },
+      openwaStatus: { ...openwa.status(), session: openwaSession, backup: openwaBackup },
       waStats,
+      waGroupNumbers,
+      waGroupStatus: require('../utils/waGroup').status(),
       savedTpls,
       waProvider: require('../utils/notify').waProvider(settings),
       msgVars: require('../utils/interviewMsg').VAR_LABELS,
@@ -1695,12 +1700,8 @@ async function validateWaProvider(b) {
   if (b.wa_provider !== 'openwa') return null;
   if (!openwa.isConfigured()) return 'OpenWA غير مهيأ — أضف OPENWA_API_KEY وOPENWA_SESSION_ID إلى ملف .env';
   if ((await db.getSettings()).wa_provider === 'openwa') return null;
-  try {
-    const s = await openwa.session();
-    if (s.status !== 'ready') return `رقم OpenWA غير متصل الآن (الحالة: ${s.status || 'غير معروفة'}) — اربطه من لوحة OpenWA ثم أعد الحفظ`;
-  } catch (e) {
-    return `تعذّر التحقق من رقم OpenWA — ${e.message}`;
-  }
+  // يكفي أن يكون رقم واحد متصلاً — رقم التوظيف أو الاحتياطي
+  if (!await openwa.anyReady()) return 'لا رقم OpenWA متصل الآن (لا رقم التوظيف ولا الاحتياطي) — اربط أحدهما من لوحة OpenWA ثم أعد الحفظ';
   return null;
 }
 

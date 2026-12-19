@@ -45,13 +45,14 @@ function status() {
 
 // ─── نداء عام ────────────────────────────────────────────────────────────────
 //  لا إعادة محاولة لأي POST: إعادة بعد انقطاع قد تُرسل الرسالة مرتين.
-async function owfetch(path, { method = 'GET', body, op = '', timeoutMs = TIMEOUT_MS } = {}) {
-  if (!isConfigured()) throw new OpenWaError('تكامل OpenWA غير مهيأ — راجع متغيرات البيئة', 'NOT_CONFIGURED');
+//  session: جلسة غير جلسة المتقدمين — أرقام المجموعات (sendToGroup)
+async function owfetch(path, { method = 'GET', body, op = '', timeoutMs = TIMEOUT_MS, session: sid = '' } = {}) {
   const c = cfg();
+  if (!c.key || !(sid || c.session)) throw new OpenWaError('تكامل OpenWA غير مهيأ — راجع متغيرات البيئة', 'NOT_CONFIGURED');
   let res;
   const t0 = Date.now();
   try {
-    res = await fetch(`${c.base}/sessions/${encodeURIComponent(c.session)}${path}`, {
+    res = await fetch(`${c.base}/sessions/${encodeURIComponent(sid || c.session)}${path}`, {
       method,
       headers: { 'X-API-Key': c.key, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
@@ -80,9 +81,12 @@ function chatIdFor(phone) {
 }
 
 /** حالة جلسة الرقم — للإعدادات: هل artal متصل الآن؟ مهلة قصيرة: تُنتظر عند فتح الصفحة */
-async function session() {
-  const s = await owfetch('', { op: 'session', timeoutMs: 5000 });
-  return { status: String(s?.status || ''), phone: String(s?.phone || ''), name: String(s?.pushName || s?.name || '') };
+async function session(id = '') {
+  const s = await owfetch('', { op: 'session', timeoutMs: 5000, session: id });
+  return {
+    id: String(s?.id || id || ''), label: String(s?.name || ''),
+    status: String(s?.status || ''), phone: String(s?.phone || ''), name: String(s?.pushName || s?.name || ''),
+  };
 }
 
 // ─── إعادة المحاولة ──────────────────────────────────────────────────────────
@@ -117,8 +121,8 @@ function explain(e) {
 }
 
 /** رسالة خرجت فعلاً منذ لحظة الإرسال بالنص نفسه؟ — رقمها، أو null */
-async function findSent(chatId, text, since) {
-  const data = await owfetch(`/messages?chatId=${encodeURIComponent(chatId)}&limit=10`, { op: 'findSent', timeoutMs: 5000 });
+async function findSent(chatId, text, since, sid = '') {
+  const data = await owfetch(`/messages?chatId=${encodeURIComponent(chatId)}&limit=10`, { op: 'findSent', timeoutMs: 5000, session: sid });
   const want = String(text).trim();
   const hit = (data?.messages || []).find(m =>
     m?.direction === 'outgoing' &&
@@ -137,7 +141,7 @@ async function findSent(chatId, text, since) {
  *          يمرّ كما هو إلى messageStatus — ونفس دور ناتج chatwoot.sendTemplate.
  *          lastError = خطأ محاولة سابقة تجاوزتها الإعادة (للسجل وحده)
  */
-async function sendText({ phone, chatId: toChat, text }) {
+async function sendText({ phone, chatId: toChat, text, session: sid = '' }) {
   // chatId صريح لمجموعة (…@g.us) — وإلا يُبنى من الجوال
   const chatId = /^\d{10,}@(?:g|c)\.us$/.test(String(toChat || '')) ? String(toChat) : chatIdFor(phone);
   if (!chatId) throw new OpenWaError('رقم جوال غير صالح', 'HTTP');
@@ -147,10 +151,10 @@ async function sendText({ phone, chatId: toChat, text }) {
   for (let attempt = 1; ; attempt++) {
     try {
       const r = await owfetch('/messages/send-text', {
-        method: 'POST', op: `sendText#${attempt}`, body: { chatId, text }, timeoutMs: SEND_TIMEOUT_MS,
+        method: 'POST', op: `sendText#${attempt}`, body: { chatId, text }, timeoutMs: SEND_TIMEOUT_MS, session: sid,
       });
       if (!r?.messageId) throw new OpenWaError('لم يُرجع OpenWA رقم الرسالة', 'NO_ID');
-      return { provider: 'openwa', messageId: String(r.messageId), chatId, since, attempts: attempt, lastError };
+      return { provider: 'openwa', messageId: String(r.messageId), chatId, since, attempts: attempt, lastError, session: sid };
     } catch (e) {
       lastError = { code: e.status ? `HTTP_${e.status}` : (e.code || 'ERROR'), detail: e.message };
       const wait = RETRY_WAIT_MS[attempt - 1] || 0;
@@ -163,10 +167,10 @@ async function sendText({ phone, chatId: toChat, text }) {
       }
 
       await sleep(wait);
-      const already = await findSent(chatId, text, since).catch(() => null);
+      const already = await findSent(chatId, text, since, sid).catch(() => null);
       if (already) {
         console.log(`[OpenWA] attempt ${attempt} failed (${lastError.code}) but the message was sent — no resend`);
-        return { provider: 'openwa', messageId: already, chatId, since, attempts: attempt, lastError };
+        return { provider: 'openwa', messageId: already, chatId, since, attempts: attempt, lastError, session: sid };
       }
       console.warn(`[OpenWA] attempt ${attempt} failed (${lastError.code}: ${e.message}) — retrying`);
     }
@@ -178,12 +182,121 @@ async function sendText({ phone, chatId: toChat, text }) {
  * فيعمل فحص التسليم المؤجَّل في notify.js على المزوّدين بلا تفرقة.
  * @returns {{status:string, error:string}|null}  null = لم نعثر على الرسالة
  */
-async function messageStatus({ messageId, chatId }) {
+async function messageStatus({ messageId, chatId, session: sid = '' }) {
   if (!messageId || !chatId) return null;
-  const data = await owfetch(`/messages?chatId=${encodeURIComponent(chatId)}&limit=20`, { op: 'messageStatus' });
+  const data = await owfetch(`/messages?chatId=${encodeURIComponent(chatId)}&limit=20`, { op: 'messageStatus', session: sid });
   const msg = (data?.messages || []).find(m => String(m?.waMessageId) === String(messageId));
   if (!msg) return null;
   return { status: String(msg.status || ''), error: String(msg.metadata?.error || '').trim() };
 }
 
-module.exports = { OpenWaError, isConfigured, status, chatIdFor, session, sendText, messageStatus };
+// ─── الخط الاحتياطي: أكثر من رقم بالترتيب ───────────────────────────────────
+//  رقم واتساب ويب قد ينفصل أو يُحظر فجأة (حُظر artal في 2026-12). فكل إرسال
+//  يخرج من أول رقم متصل في قائمته، وإن تعذّر انتقل للتالي تلقائياً:
+//   - المتقدمون: رقم التوظيف OPENWA_SESSION_ID أولاً، ثم الاحتياطي (artal-sys).
+//   - المجموعات: artal-sys أولاً، ثم رقم التوظيف.
+//  ⚠️ في المجموعات يجب أن يكون الرقم عضواً فيها — وإلا يرفض واتساب ونجرّب التالي.
+//  OPENWA_BACKUP_SESSIONS / OPENWA_GROUP_SESSIONS (معرّفات جلسات مفصولة بفواصل)
+//  تغيّر القائمتين دون تعديل كود.
+const ARTAL_SYS = '3d38eb0c-b72e-4652-897e-8f47a7ec33aa';   // artal-sys · 966593222287
+
+const envList = (name) => String(process.env[name] || '').split(',').map(s => s.trim()).filter(Boolean);
+const uniq = (list) => [...new Set(list.filter(Boolean))].slice(0, 5);
+
+function applicantSessions() {
+  const backup = envList('OPENWA_BACKUP_SESSIONS');
+  return uniq([cfg().session, ...(backup.length ? backup : [ARTAL_SYS])]);
+}
+
+function groupSessions() {
+  const env = envList('OPENWA_GROUP_SESSIONS');
+  return uniq(env.length ? env : [ARTAL_SYS, cfg().session]);
+}
+
+const groupReady = () => Boolean(cfg().key && groupSessions().length);
+
+/** حالة كل رقم في قائمة بالترتيب — للإعدادات. لا يرمي. */
+async function sessionsStatus(ids) {
+  if (!cfg().key) return [];
+  return Promise.all(ids.map(id =>
+    session(id).catch(e => ({ id, label: '', status: '', phone: '', name: '', error: explain(e) }))));
+}
+const groupSessionsStatus = () => sessionsStatus(groupSessions());
+const backupSessionsStatus = () => sessionsStatus(applicantSessions().slice(1));
+
+/** أول رقم متصل في القائمة؟ — للتحقق قبل اختيار OpenWA مزوّداً */
+async function anyReady(ids = applicantSessions()) {
+  const all = await sessionsStatus(ids);
+  return all.find(s => s.status === 'ready') || null;
+}
+
+/**
+ * إرسال من أول رقم متصل في القائمة. يرمي OpenWaError إن فشلت الأرقام كلها.
+ * @returns {{...sendText, phone:string, label:string, failover:Array<{label:string, reason:string}>}}
+ *          failover = الأرقام التي تُجووزت قبل الرقم الذي أرسل (فارغ = الأول أرسل)،
+ *          ويصير lastError = FAILOVER معها ليظهر الانتقال في سجل الاستقرار.
+ */
+async function sendFailover({ phone, chatId: toChat, text, sessions }) {
+  const chatId = /^\d{10,}@(?:g|c)\.us$/.test(String(toChat || '')) ? String(toChat) : chatIdFor(phone);
+  if (!chatId) throw new OpenWaError('رقم جوال غير صالح', 'HTTP');
+  const failover = [];
+  let lastErr = null;
+
+  const done = (r, s, label) => {
+    const out = { ...r, phone: s.phone, label, failover };
+    if (failover.length) {
+      out.lastError = { code: 'FAILOVER', detail: `أرسل ${label} بدلاً من ${failover.map(f => `${f.label} (${f.reason})`).join('، ')}` };
+      console.warn(`[OpenWA] failover — ${out.lastError.detail}`);
+    }
+    return out;
+  };
+
+  for (const id of sessions) {
+    let s;
+    try { s = await session(id); }
+    catch (e) { lastErr = e; failover.push({ label: id.slice(0, 8), reason: explain(e) }); continue; }
+
+    const label = s.label || id.slice(0, 8);
+    if (s.status !== 'ready') {
+      failover.push({ label, reason: `غير متصل (${OW_STATE[s.status] || s.status || '—'})` });
+      continue;
+    }
+
+    const since = Date.now();
+    try {
+      return done(await sendText({ chatId, text, session: id }), s, label);
+    } catch (e) {
+      lastErr = e;
+      // قبل الانتقال للرقم التالي: انتهاء المهلة لا يعني أن الرسالة لم تخرج
+      const already = await findSent(chatId, text, since, id).catch(() => null);
+      if (already) {
+        return done({ provider: 'openwa', messageId: already, chatId, since, attempts: e.attempts || 1,
+          lastError: { code: e.code, detail: e.message }, session: id }, s, label);
+      }
+      failover.push({ label, reason: e.message });
+    }
+  }
+
+  const err = new OpenWaError(
+    `لا رقم واتساب متصل يرسل الآن — ${failover.map(f => `${f.label}: ${f.reason}`).join(' · ') || 'لا أرقام مضبوطة'}. أبلغ المدير ليعيد ربط الرقم`,
+    lastErr?.code || 'NO_SESSION', lastErr?.status || null);
+  Object.assign(err, { attempts: failover.length, detail: err.message, failover });
+  throw err;
+}
+
+const OW_STATE = { qr_ready: 'ينتظر مسح QR', disconnected: 'مفصول', initializing: 'يتصل', authenticating: 'يتصل', failed: 'متعطّل' };
+
+/** رسالة متقدم: رقم التوظيف ثم الاحتياطي */
+const sendApplicant = ({ phone, text }) => sendFailover({ phone, text, sessions: applicantSessions() });
+
+/** رسالة مجموعة: artal-sys ثم رقم التوظيف */
+async function sendToGroup({ chatId, text }) {
+  if (!/^\d{10,}@g\.us$/.test(String(chatId || ''))) throw new OpenWaError('معرّف مجموعة غير صالح', 'HTTP');
+  return sendFailover({ chatId, text, sessions: groupSessions() });
+}
+
+module.exports = {
+  OpenWaError, isConfigured, status, chatIdFor, session, sendText, messageStatus,
+  applicantSessions, groupSessions, groupReady, groupSessionsStatus, backupSessionsStatus, anyReady,
+  sendApplicant, sendToGroup,
+};

@@ -434,6 +434,25 @@
             <% } %>
             <span dir="ltr"><%= ow.base %></span>
           </div>
+          <% (ow.backup || []).forEach(function (b) { const bOk = b.status === 'ready'; %>
+          <div class="flex items-center justify-between text-xs bg-[#f8f9fb] rounded-lg px-3 py-2 mt-2">
+            <div class="flex items-center gap-2">
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#e0e3e5] text-[#001736]">احتياطي</span>
+              <span class="font-semibold text-[#001736]" dir="ltr"><%= b.label || b.id.slice(0, 8) %></span>
+              <% if (b.phone) { %><span dir="ltr" class="text-[#43474f]">+<%= b.phone %></span><% } %>
+            </div>
+            <span class="font-semibold <%= bOk ? 'text-green-700' : 'text-amber-700' %>">
+              <%= b.error ? b.error : (OW_STATE[b.status] || b.status || '—') %>
+            </span>
+          </div>
+          <% }) %>
+          <% if ((ow.backup || []).length) { %>
+          <div class="text-[11px] text-[#43474f] mt-1.5">
+            <% const bReady = (ow.backup || []).some(function (b) { return b.status === 'ready'; }); %>
+            <%= owOk ? 'إن انفصل الرقم الأساسي أو حُظر تخرج رسائل المتقدمين من الاحتياطي تلقائياً.'
+                     : (bReady ? '⚠️ الرقم الأساسي غير متصل — رسائل المتقدمين تخرج الآن من الرقم الاحتياطي.' : '⚠️ لا رقم متصل — رسائل المتقدمين تفشل حتى يُعاد ربط أحدهما.') %>
+          </div>
+          <% } %>
           <% if (WP === 'openwa') { %>
           <div class="flex gap-2 mt-3">
             <input type="text" id="wa-test-to" placeholder="جوال للاختبار — 05xxxxxxxx" dir="ltr"
@@ -447,6 +466,44 @@
             أضف إلى <span dir="ltr" class="font-mono">.env</span>:
             <span dir="ltr" class="font-mono text-[11px]">OPENWA_API_KEY</span> و<span dir="ltr" class="font-mono text-[11px]">OPENWA_SESSION_ID</span>.
           </div>
+          <% } %>
+        </div>
+
+        <%
+          const GN = typeof waGroupNumbers !== 'undefined' ? waGroupNumbers : [];
+          const GS = typeof waGroupStatus !== 'undefined' ? waGroupStatus : { chats: [], wappi: false };
+          const gActive = GN.find(function (n) { return n.status === 'ready'; });
+        %>
+        <div class="border border-[#e0e3e5] rounded-xl p-4 md:col-span-2">
+          <div class="flex items-center justify-between mb-1">
+            <div class="text-sm font-semibold text-[#001736] flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-base">groups</span> أرقام الإرسال إلى المجموعات
+            </div>
+            <span class="text-[11px] font-semibold px-2.5 py-1 rounded-full <%= gActive ? 'bg-green-50 text-green-700' : (GS.wappi ? 'bg-amber-50 text-amber-700' : 'bg-red-50 text-red-700') %>">
+              <%= gActive ? 'يرسل الآن: ' + (gActive.label || gActive.phone) : (GS.wappi ? 'Wappi وحده' : (GN.length ? 'لا رقم متصل' : 'غير مهيأ')) %>
+            </span>
+          </div>
+          <div class="text-xs text-[#43474f] mb-3">
+            نسخ المواعيد والإسنادات تخرج من أول رقم متصل بالترتيب، فإن انفصل أو حُظر انتقل الإرسال للتالي تلقائياً<%= GS.wappi ? '، ثم Wappi احتياطاً أخيراً' : '' %>. هذا مستقل عن «مزوّد الإرسال» للمتقدمين.
+          </div>
+          <% if (GN.length) { %>
+          <div class="space-y-1.5">
+            <% GN.forEach(function (n, i) { const ok = n.status === 'ready'; %>
+            <div class="flex items-center justify-between text-xs bg-[#f8f9fb] rounded-lg px-3 py-2">
+              <div class="flex items-center gap-2">
+                <span class="font-semibold text-[#001736]"><%= i + 1 %>.</span>
+                <span class="font-semibold text-[#001736]" dir="ltr"><%= n.label || n.id.slice(0, 8) %></span>
+                <% if (n.phone) { %><span dir="ltr" class="text-[#43474f]">+<%= n.phone %></span><% } %>
+              </div>
+              <span class="font-semibold <%= ok ? 'text-green-700' : 'text-amber-700' %>">
+                <%= n.error ? n.error : (OW_STATE[n.status] || n.status || '—') %>
+              </span>
+            </div>
+            <% }) %>
+          </div>
+          <% } %>
+          <% if (GS.chats && GS.chats.length) { %>
+          <div class="text-[11px] text-[#43474f] mt-2">المجموعات: <span dir="ltr" class="font-mono"><%= GS.chats.join(' · ') %></span></div>
           <% } %>
         </div>
       </div>
@@ -647,7 +704,7 @@
       const WS = typeof waStats !== 'undefined' ? waStats : null;
       const PROV = { openwa: 'OpenWA', chatwoot: 'Chatwoot' };
       const KIND = { scheduled: 'دعوة مقابلة', rescheduled: 'إعادة جدولة', cancelled: 'إلغاء مقابلة', screening: 'التحقق من الجاهزية',
-                     onboarding: 'رابط الاستكمال', extra_docs: 'بيانات إضافية', invite: 'دعوة توصية', invite_employee: 'دعوة موظف مؤقت', test: 'اختبار' };
+                     onboarding: 'رابط الاستكمال', extra_docs: 'بيانات إضافية', invite: 'دعوة توصية', invite_employee: 'دعوة موظف مؤقت', test: 'اختبار', group: 'نسخة مجموعة' };
       const secs = (ms) => ms == null ? '—' : (ms / 1000).toFixed(1) + ' ث';
       const fmtWhen = typeof fmtDateTime === 'function' ? fmtDateTime : (d) => String(d);
       const statProviders = WS ? [...new Set(WS.periods.flatMap(p => p.providers.map(x => x.provider)))] : [];

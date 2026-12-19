@@ -1968,21 +1968,18 @@ function hireGroupText(entry, link, kind = 'gate') {
 
 /**
  * لا يرمي ولا يُنتظر: نسخة داخلية لا يجوز أن تؤخّر ردّ الطلب (مهلة الطرف الآخر 8 ث)
- * ولا أن تُفشله. الرقم: OpenWA (رقم التوظيف نفسه الذي راسل الموظف) حين يكون هو
- * المزوّد، وإلا Wappi إن هُيّئ — Chatwoot لا يرسل إلى المجموعات. الفشل ملاحظة في ملفه.
+ * ولا أن تُفشله. الرقم: أول رقم OpenWA متصل (waGroup.sendMessage → openwa.sendToGroup)،
+ * ثم Wappi إن هُيّئ — Chatwoot لا يرسل إلى المجموعات. الفشل ملاحظة في ملفه.
  */
 async function notifyHireGroup(entry, applicant, link = null, kind = 'gate') {
   const chatId = hireGroupChat();
   if (!chatId) return { status: 'skipped', reason: 'off' };
   const text = hireGroupText(entry, link, kind);
   try {
-    const settings = await db.getSettings();
-    const notify = require('../utils/notify');
     const openwa = require('../utils/openwa');
     const waGroup = require('../utils/waGroup');
-    if (notify.waProvider(settings) === 'openwa' && openwa.isConfigured()) {
-      await openwa.sendText({ chatId, text });
-    } else if (waGroup.isConfigured()) {
+    // أول رقم OpenWA متصل (artal-sys ثم artal)، ثم Wappi — مستقل عن مزوّد المتقدمين
+    if (openwa.groupReady() || waGroup.status().wappi) {
       await waGroup.sendMessage(chatId, text);
     } else {
       return { status: 'skipped', reason: 'لا رقم يرسل إلى المجموعات (OpenWA أو Wappi)' };

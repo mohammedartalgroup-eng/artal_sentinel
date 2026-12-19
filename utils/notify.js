@@ -165,7 +165,8 @@ async function sendTemplateVia({ recipient, tpl, vars, fallback, settings, kind 
   try {
     let ref, track;
     if (viaOpenwa) {
-      track = await openwa.sendText({ phone: recipient.phone, text: body.content });
+      // رقم التوظيف أولاً، فإن انفصل أو حُظر يرسل الرقم الاحتياطي (openwa.applicantSessions)
+      track = await openwa.sendApplicant({ phone: recipient.phone, text: body.content });
       ref = `owa:${track.messageId}`;
     } else {
       track = await chatwoot.sendTemplate({
