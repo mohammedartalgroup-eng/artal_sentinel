@@ -1,7 +1,7 @@
 /**
  * inbound.js — webhooks ردود واتساب الواردة: /api/hooks/inbound/{openwa,chatwoot}
  *
- * يُركَّب في server.js قبل express.json عمداً: التحقق من التوقيع يحتاج جسم
+ * يُركَّب من modules/staffing/index.js (mountPublic) قبل express.json عمداً: التحقق من التوقيع يحتاج جسم
  * الطلب الخام كما وصل بايتاً ببايت، وأي إعادة ترميز بعد التحليل تكسر الـ HMAC.
  * لذلك له محلّله الخاص (express.raw) ولا يمر بمحلّل JSON العام ولا بالجلسة.
  *
@@ -14,7 +14,7 @@
 
 const express   = require('express');
 const rateLimit = require('express-rate-limit');
-const W         = require('../utils/waInbound');
+const W         = require('../inbound');
 
 const router = express.Router();
 

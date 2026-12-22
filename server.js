@@ -45,13 +45,13 @@ try {
   console.error('[Leads] تعذّر تحميل ميزة التوصيات — الموقع يعمل طبيعياً:', e.message);
 }
 
-// «ردود واتساب الواردة» (webhooks OpenWA و Chatwoot) — مطفأة افتراضياً من الإعدادات.
-// نفس العزل: فشل تحميلها لا يوقف شيئاً.
-let inboundRouter = null;
+// وحدة «وكيل التوظيف» (modules/staffing) — كلها مطفأة افتراضياً من صفحتها.
+// نفس العزل: فشل تحميلها لا يوقف شيئاً، وحذف مجلدها لا يكسر شيئاً.
+let staffing = null;
 try {
-  inboundRouter = require('./routes/inbound');
+  staffing = require('./modules/staffing');
 } catch (e) {
-  console.error('[Inbound] تعذّر تحميل ميزة الردود الواردة — الموقع يعمل طبيعياً:', e.message);
+  console.error('[Staffing] تعذّر تحميل وحدة وكيل التوظيف — الموقع يعمل طبيعياً:', e.message);
 }
 
 const seoCities     = jobsRouter.CITIES;   // بيانات المدن مضمّنة داخل الراوتر (تُرفَع مع الكود)
@@ -77,9 +77,9 @@ app.use(helmet({
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
-// webhooks الردود الواردة قبل محلّل JSON العام: التحقق من توقيعها يحتاج الجسم
-// الخام كما وصل، فلها محلّلها الخاص داخل routes/inbound.js، ولا تمر بالجلسة.
-if (inboundRouter) app.use('/api/hooks/inbound', inboundRouter);
+// مسارات الوحدة العامة (webhooks الردود + طلبات النقص) قبل محلّل JSON العام: التحقق
+// من توقيع الردود يحتاج الجسم الخام كما وصل، فلكل مسار محلّله الخاص، ولا تمر بالجلسة.
+if (staffing) staffing.mountPublic(app);
 
 // Body parsers — حد أقصى 2MB لمنع هجمات الـ payload الضخمة
 app.use(express.json({ limit: '2mb' }));

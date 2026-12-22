@@ -17,15 +17,10 @@ const openwa         = require('../utils/openwa');     // مزوّد واتسا�
 const crypto         = require('crypto');
 const docAccess      = require('../utils/docAccess');   // تدقيق الاطّلاع والتحميل
 
-// ردود واتساب الواردة — تحميل كسول معزول: تعطّل الميزة لا يكسر لوحة التحكم
-function waInboundMod() {
-  try { return require('../utils/waInbound'); }
-  catch (e) { console.error('[Inbound] تعذّر التحميل:', e.message); return null; }
-}
-// حملات التوظيف — نفس العزل
-function campaignsMod() {
-  try { return require('../utils/campaigns'); }
-  catch (e) { console.error('[Campaigns] تعذّر التحميل:', e.message); return null; }
+// وحدة «وكيل التوظيف» (modules/staffing) — تحميل كسول معزول: تعطّلها لا يكسر لوحة التحكم
+function staffingMod() {
+  try { return require('../modules/staffing'); }
+  catch (e) { console.error('[Staffing] تعذّر التحميل:', e.message); return null; }
 }
 
 // ─── Rate Limiter — تسجيل الدخول فقط ─────────────────────────────────────────
@@ -204,18 +199,8 @@ router.use((req, res, next) => {
   next();
 });
 
-// رابط «حملات التوظيف» في القائمة الجانبية يظهر فقط بعد تفعيلها (إعداد مخبأ لحظات)
-router.use(async (req, res, next) => {
-  try { res.locals.campaignsOn = Boolean(await campaignsMod()?.enabled()); } catch { res.locals.campaignsOn = false; }
-  next();
-});
-
-// ─── حملات التوظيف (/admin/campaigns) — تُركَّب داخل try/catch ────────────────
-try {
-  router.use('/campaigns', require('./campaigns'));
-} catch (e) {
-  console.error('[Campaigns] تعذّر تحميل صفحات الحملات — بقية اللوحة تعمل:', e.message);
-}
+// وحدة «وكيل التوظيف»: /admin/campaigns وإعداداتها، ورابط القائمة الجانبية حين تُفعَّل
+staffingMod()?.mountAdmin(router);
 
 // إدارة المستخدمين — للمديرين فقط
 router.use('/users', requireManager, usersRouter);
@@ -881,9 +866,8 @@ router.get('/applicants/:id', async (req, res) => {
       activeInterview = null;
     }
 
-    // محادثة واتساب الواردة (إن وُجدت) — تعطّلها يُخفي البطاقة فقط
-    const waIn = waInboundMod();
-    const waThread = waIn ? await waIn.thread(applicant.phone).catch(() => []) : [];
+    // محادثة واتساب (وحدة وكيل التوظيف) — تعطّلها يُخفي البطاقة فقط
+    const waThread = (await staffingMod()?.applicantThread(applicant.phone)) || [];
 
     res.render('applicant-detail', {
       applicant, notes, activity, priorApps, accessLog, waThread,
@@ -1612,16 +1596,12 @@ router.get('/settings', requireManager, async (req, res) => {
     }
     const savedTpls = await tplStore.list();
 
-    // بطاقة «استقبال ردود واتساب» — بلا أي سرّ، وتعذّرها لا يمنع فتح الصفحة
-    const waIn = waInboundMod();
-    const inboundView = waIn ? await waIn.settingsView(req).catch(e => ({ ready: false, error: e.message })) : null;
-    for (const k of (waIn?.PRIVATE_SETTINGS || [])) delete settings[k];
-    // بطاقة «حملات التوظيف» — تعذّرها لا يمنع فتح الصفحة
-    const camp = campaignsMod();
-    const campaignsView = camp ? await camp.settingsView().catch(e => ({ ready: false, error: e.message })) : null;
+    // سطر حالة وحدة «وكيل التوظيف» ورابط صفحتها — إعداداتها كلها هناك لا هنا
+    const staffingCard = await staffingMod()?.settingsCard() || null;
+    for (const k of (staffingMod()?.PRIVATE_SETTINGS || [])) delete settings[k];
 
     res.render('settings', {
-      inboundView, campaignsView,
+      staffingCard,
       settings, success: req.query.saved, adminUser: req.session.adminUser,
       googleMsg: req.query.google || '',
       googleConn: {
@@ -1746,7 +1726,7 @@ router.post('/settings', requireManager, async (req, res) => {
   try {
     // القسم يحدد المفاتيح المسموح كتابتها — حتى لا يمس نموذجٌ مفاتيحَ نموذج آخر
     // (مثلاً: حفظ قواعد المقابلات كان سيُطفئ accepting_applications بالخطأ).
-    const SECTIONS = ['interviews', 'notifications', 'inbound', 'campaigns'];
+    const SECTIONS = ['interviews', 'notifications'];
     const section = SECTIONS.includes(req.body.form_section) ? req.body.form_section : 'contact';
     // تُجمع القيم ثم تُكتب دفعةً واحدة — لا استعلام متوازٍ لكل مفتاح
     const updates = {};
@@ -1759,28 +1739,6 @@ router.post('/settings', requireManager, async (req, res) => {
       }
       // checkbox — unchecked sends nothing, so default to false
       if (req.body.accepting_applications === undefined) set('accepting_applications', 'false');
-    } else if (section === 'inbound') {
-      set('wa_inbound_enabled', req.body.wa_inbound_enabled === undefined ? 'false' : 'true');
-    } else if (section === 'campaigns') {
-      const ch = String(req.body.campaign_channel || '');
-      const m = /^chatwoot:(\d+)$/.exec(ch);
-      if (!(ch === '' || ch === 'openwa' || ch === 'chatwoot' || m)) {
-        return res.redirect('/admin/settings?err=' + encodeURIComponent('قناة الحملات غير معروفة') + '#campaigns');
-      }
-      const cap = Number.parseInt(req.body.campaign_daily_cap, 10);
-      if (!Number.isInteger(cap) || cap < 1 || cap > 1000) {
-        return res.redirect('/admin/settings?err=' + encodeURIComponent('السقف اليومي بين 1 و1000') + '#campaigns');
-      }
-      const hh = (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ''));
-      if (!hh(req.body.campaign_send_from) || !hh(req.body.campaign_send_to)) {
-        return res.redirect('/admin/settings?err=' + encodeURIComponent('ساعات الإرسال بصيغة 09:00') + '#campaigns');
-      }
-      set('wa_campaigns_enabled', req.body.wa_campaigns_enabled === undefined ? 'false' : 'true');
-      set('wa_campaign_provider', m ? 'chatwoot' : ch);
-      set('wa_campaign_inbox_id', m ? m[1] : '');
-      set('campaign_daily_cap', String(cap));
-      set('campaign_send_from', req.body.campaign_send_from);
-      set('campaign_send_to', req.body.campaign_send_to);
     } else if (section === 'notifications') {
       const invalid = validateNotifySettings(req.body) || await validateWaInbox(req.body) || await validateWaProvider(req.body);
       if (invalid) return res.redirect('/admin/settings?err=' + encodeURIComponent(invalid) + '#notify');
@@ -1808,36 +1766,14 @@ router.post('/settings', requireManager, async (req, res) => {
     }
 
     await db.setSettings(updates);
-    if (section === 'inbound') waInboundMod()?.invalidate();
-    if (section === 'campaigns') campaignsMod()?.invalidate();
     await db.audit(req.session.adminId, req.session.adminUser, 'settings_update', 'settings', null, null,
       `${section} (${Object.keys(updates).length} مفتاحاً)${updates.wa_provider ? ` — مزوّد واتساب: ${updates.wa_provider}` : ''}`, req.ip);
-    const anchor = { interviews: '#interviews', notifications: '#notify', inbound: '#inbound', campaigns: '#campaigns' }[section] || '';
+    const anchor = { interviews: '#interviews', notifications: '#notify' }[section] || '';
     res.redirect(`/admin/settings?saved=1${anchor}`);
   } catch (err) {
     console.error('[Settings POST]', err.message);
     // الصفحة للمدير وحده — إظهار سبب الفشل يوفّر جولة كاملة في سجل الخادم
     res.redirect('/admin/settings?err=' + encodeURIComponent(`تعذّر الحفظ — ${err.message}`.slice(0, 200)));
-  }
-});
-
-// ─── تسجيل webhook الردود الواردة لدى المزوّد ────────────────────────────────
-//  OpenWA: على جلسات المتقدمين بسرّ نولّده ونحفظه. Chatwoot: على الحساب، والسر منه.
-//  لا يرسل رسالة لأحد، ولا يفعّل الاستقبال — التفعيل بمفتاح البطاقة نفسها.
-router.post('/settings/wa-inbound/register', requireManager, async (req, res) => {
-  const channel = req.body?.channel === 'chatwoot' ? 'chatwoot' : (req.body?.channel === 'openwa' ? 'openwa' : null);
-  if (!channel) return res.status(400).json({ error: 'قناة غير معروفة' });
-  const waIn = waInboundMod();
-  if (!waIn) return res.status(503).json({ error: 'ميزة الردود الواردة غير محمّلة' });
-  try {
-    const out = channel === 'openwa' ? await waIn.registerOpenwa(req) : await waIn.registerChatwoot(req);
-    const okCount = channel === 'openwa' ? out.results.filter(r => r.ok).length : 1;
-    await db.audit(req.session.adminId, req.session.adminUser, 'wa_inbound_register', 'settings', null, null,
-      `${channel} → ${out.url}${channel === 'openwa' ? ` (${okCount}/${out.results.length} جلسة)` : (out.reused ? ' (موجود مسبقاً)' : '')}`, req.ip);
-    res.json({ ok: true, ...out });
-  } catch (e) {
-    console.error('[Inbound register]', channel, e.message);
-    res.status(502).json({ error: String(e.message).slice(0, 300) });
   }
 });
 

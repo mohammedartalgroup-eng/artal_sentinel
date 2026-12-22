@@ -12,8 +12,8 @@
  * ⚠️ لا يرمي عند التحميل. والاستيراد لا يعمل إلا بزر المدير.
  */
 
-const campaignsDb = require('../database/campaigns-db');
-const db = campaignsDb.db;
+const schema = require('./schema');
+const db = schema.db;
 
 // نسخة مثبّتة من البيانات — نفس الملف في كل استيراد، فالنتيجة قابلة للتكرار
 const DATASET_COMMIT = '7e322945fa9f6d696a54ba3e9038e0e750e9692d';
@@ -136,7 +136,7 @@ async function fetchJson(url, timeoutMs) {
  * { districts: <كائن GeoJSON>, cities: <مصفوفة> } بدل التنزيل.
  */
 async function importDistricts({ sources = null } = {}) {
-  if (!campaignsDb.state.ok) throw new Error('مخطط الحملات غير جاهز');
+  if (!schema.state.ok) throw new Error('مخطط الحملات غير جاهز');
   const t0 = Date.now();
   const districts = sources?.districts || await fetchJson(DATASET_URLS.districts, 120000);
   const cities = sources?.cities || await fetchJson(DATASET_URLS.cities, 30000);
@@ -183,7 +183,7 @@ async function importDistricts({ sources = null } = {}) {
 }
 
 async function status() {
-  if (!campaignsDb.state.ok) return { ready: false, count: 0 };
+  if (!schema.state.ok) return { ready: false, count: 0 };
   const r = await db.get('SELECT COUNT(*) AS c, COUNT(DISTINCT city_id) AS cities FROM geo_districts');
   const s = await db.getSettings();
   return {
@@ -271,6 +271,32 @@ async function cityResolver(city, { site = null, googleBudget = 100 } = {}) {
 }
 
 /** تصحيح يدوي لحي: إحداثيات من الموظف تُقدَّم على كل مصدر */
+/**
+ * مدينة موقعٍ من إحداثياته: أقرب مراكز الأحياء إليه (ضمن 25 كم)، ومدينتها بالأغلبية،
+ * ثم مطابقتها لقائمة مدننا (routes/regions.js). النظام الرئيسي لا يرسل المدينة.
+ * @returns {Promise<{city:string, km:number}|null>}
+ */
+async function inferCity(point, cities = []) {
+  if (!point || !Number.isFinite(point.lat) || !Number.isFinite(point.lng)) return null;
+  const d = 0.25;   // ~25 كم — مربع بحث يستعمل الفهرس، ثم المسافة الحقيقية
+  const rows = await db.all(
+    `SELECT city_name_ar, city_norm, lat, lng FROM geo_districts
+      WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?`,
+    [point.lat - d, point.lat + d, point.lng - d, point.lng + d]
+  );
+  if (!rows.length) return null;
+  const near = rows.map(r => ({ ...r, km: haversineKm(point, { lat: Number(r.lat), lng: Number(r.lng) }) }))
+    .filter(r => r.km <= 25).sort((a, b) => a.km - b.km).slice(0, 7);
+  if (!near.length) return null;
+  const votes = new Map();
+  for (const r of near) votes.set(r.city_norm, (votes.get(r.city_norm) || 0) + 1 / (1 + r.km));
+  const best = [...votes.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  // مدينة البيانات → مدينتنا: الاسم نفسه، أو مدينة تضمّها في CITY_ALIASES (الهفوف → الأحساء)
+  const ours = cities.find(c => cityVariants(c).includes(best));
+  if (!ours) return null;
+  return { city: ours, km: Number(near[0].km.toFixed(2)) };
+}
+
 async function setManual(city, neighborhood, point) {
   const key = neighborhoodKey(neighborhood);
   if (!key || !inSaudi(point)) throw new Error('حي أو إحداثيات غير صالحة');
@@ -283,6 +309,7 @@ async function setManual(city, neighborhood, point) {
 }
 
 module.exports = {
+  inferCity,
   normalizeAr, neighborhoodKey, cityKey, cityVariants, haversineKm, parseLatLng, inSaudi, geometryCentroid,
   importDistricts, status, cityResolver, setManual, DATASET_URLS, SOURCE_LINK,
 };

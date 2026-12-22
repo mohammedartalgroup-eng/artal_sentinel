@@ -434,8 +434,25 @@ async function createWebhook({ url, subscriptions, name = 'artal-sentinel inboun
   return { id: w.id, secret: String(w.secret) };
 }
 
+// ─── نص حرّ داخل محادثة قائمة (لوحدة وكيل التوظيف) ───────────────────────────
+//  الاستثناء الوحيد لقاعدة «لا نص حر» في رأس الملف: ردٌّ على متقدم كتب لنا للتو،
+//  داخل نافذة الـ 24 ساعة التي يفتحها رده. المستدعي (modules/staffing/channel.js)
+//  يتحقق من النافذة قبل النداء، ولا محادثة مفتوحة = لا إرسال (لا تُنشأ محادثة بنص حر).
+async function sendText({ name, phone, content, inbox }) {
+  requireConfigured();
+  const inboxId = inbox || cfg().inbox;
+  const since = Date.now();
+  const { contactId } = await ensureContact({ name, phone, inbox: inboxId });
+  const conv = await findOpenConversation(contactId, inboxId);
+  if (!conv) throw new ChatwootError('لا محادثة مفتوحة مع هذا الرقم — لا يُرسل نص حر خارجها', 'NO_CONVERSATION');
+  const msg = await cwfetch(`/conversations/${conv}/messages`, {
+    method: 'POST', op: 'sendText', body: { content, message_type: 'outgoing' },
+  });
+  return { provider: 'chatwoot', conversationId: conv, messageId: msg?.id || null, since };
+}
+
 module.exports = {
   ChatwootError, isConfigured, status, inboxFor, toE164, ensureContact, sendTemplate, messageStatus,
   listWhatsAppInboxes, listTemplates, findTemplate, templateNames, templateVarCount, renderTemplate, renderFullText,
-  listWebhooks, createWebhook,
+  listWebhooks, createWebhook, sendText,
 };

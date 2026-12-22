@@ -39,14 +39,19 @@
   </style>
 </head>
 <body class="text-[#191c1e]">
-<%- include('partials/sidebar', { currentPage: 'campaigns' }) %>
+<%- include('../../../views/partials/sidebar', { currentPage: 'campaigns' }) %>
 
 <div class="lg:mr-64 min-h-screen pt-14 lg:pt-0">
   <header class="bg-white border-b border-[#eceef0] px-4 lg:px-8 py-4 lg:py-5 flex items-center justify-between gap-3 sticky top-14 lg:top-0 z-30">
     <div class="min-w-0">
       <h1 class="text-xl font-bold text-[#001736]">حملات التوظيف</h1>
-      <p class="text-xs text-[#43474f] mt-0.5">موقع فيه نقص: نختار المتقدمين القريبين منه بقواعد ثابتة، ونراسلهم على موجات، ونقرأ ردودهم.</p>
+      <p class="text-xs text-[#43474f] mt-0.5">موقع فيه نقص: نختار المتقدمين القريبين منه بقواعد ثابتة، ونراسلهم على موجات، ونتابعهم حتى التعيين.</p>
     </div>
+    <% if (isManager) { %>
+    <a href="/admin/campaigns/settings" class="btn" style="background:#fff;color:#001736;border:1px solid #001736;padding:8px 14px;font-size:13px;">
+      <span class="material-symbols-outlined" style="font-size:18px;">settings</span> إعدادات الوحدة
+    </a>
+    <% } %>
   </header>
 
   <main class="p-4 lg:p-8 space-y-5">
@@ -55,7 +60,7 @@
     <% if (!enabled) { %>
     <div class="warn">
       حملات التوظيف مطفأة — لا يُنشأ شيء ولا يُرسل شيء.
-      <% if (isManager) { %>فعّلها من <a href="/admin/settings#campaigns" style="font-weight:700;text-decoration:underline;">الإعدادات ← حملات التوظيف</a>.<% } %>
+      <% if (isManager) { %>فعّلها من <a href="/admin/campaigns/settings#switches" style="font-weight:700;text-decoration:underline;">إعدادات وكيل التوظيف</a>.<% } %>
     </div>
     <% } %>
 
@@ -68,7 +73,10 @@
           · القالب: <%= ch.tplName || '—' %> <%= ch.ready ? '✓' : '— ' + ch.reason %>
         </div>
         <div class="<%= view.inboundOn ? 'ok-line' : 'bad-line' %>">
-          استقبال الردود: <%= view.inboundOn ? 'يعمل ✓' : 'مطفأ — الردود لن تُقرأ حتى يُشغَّل من الإعدادات' %>
+          استقبال الردود: <%= view.inboundOn ? 'يعمل ✓' : 'مطفأ — الردود لن تُقرأ حتى يُشغَّل من إعدادات الوحدة' %>
+        </div>
+        <div class="<%= view.linkOn ? 'ok-line' : '' %>">
+          الربط مع النظام الرئيسي: <%= view.linkOn ? 'يعمل ✓ — تصل طلبات «بدء البحث» هنا مسودات بانتظار اعتمادك' : 'مطفأ — الحملات يدوية من هذه الصفحة فقط' %>
         </div>
         <div class="<%= view.geo.count ? 'ok-line' : 'bad-line' %>">
           بيانات الأحياء: <%= view.geo.count ? (view.geo.count + ' حياً في ' + view.geo.cities + ' مدينة ✓') : 'لم تُستورد — المسافات غير معروفة حتى تُستورد من الإعدادات' %>
@@ -130,10 +138,27 @@
           <label class="lbl">الدوام</label>
           <input name="card_hours" maxlength="300" placeholder="مثال: ليلي 12 ساعة">
         </div>
-        <div class="span4">
+        <div>
+          <label class="lbl">الإجازات</label>
+          <input name="card_days_off" maxlength="200" placeholder="مثال: يوم في الأسبوع">
+        </div>
+        <div>
+          <label class="lbl">وصف المكان</label>
+          <input name="card_location" maxlength="300" placeholder="مثال: حي العليا، قرب طريق الملك فهد">
+        </div>
+        <div class="span2">
           <label class="lbl">ملاحظات الموقع</label>
           <input name="card_notes" maxlength="500">
-          <div class="hint">بطاقة الموقع مرجع للموظف عند الرد على أسئلة المتقدمين. لا تُرسل في رسالة الحملة.</div>
+        </div>
+        <div class="span2">
+          <label class="lbl">المقابِلون (لحجز المقابلات آلياً)</label>
+          <select name="interviewers" multiple size="3">
+            <% users.forEach(function (u) { %><option value="<%= u.username %>"><%= u.full_name || u.username %></option><% }); %>
+          </select>
+          <div class="hint">فارغ = المقابِلون الافتراضيون من إعدادات الوحدة.</div>
+        </div>
+        <div class="span4">
+          <div class="hint">بطاقة الموقع (الراتب، الدوام، الإجازات، المكان) هي المصدر الوحيد الذي يجيب منه الوكيل عن أسئلة المتقدم — وما ليس فيها يُحوَّل لموظف.</div>
         </div>
         <div class="span4">
           <button class="btn" type="submit"><span class="material-symbols-outlined" style="font-size:18px;">playlist_add</span> إنشاء الحملة وبناء القائمة</button>
@@ -142,7 +167,7 @@
     </div>
     <% } %>
 
-    <% if (enabled) { %>
+    <% if (enabled || campaigns.length) { %>
     <div class="card">
       <h2 style="font-weight:700;color:#001736;font-size:16px;margin-bottom:1rem;">الحملات</h2>
       <% if (!campaigns.length) { %>
@@ -150,17 +175,19 @@
       <% } else { %>
       <div style="overflow-x:auto;">
         <table class="t">
-          <thead><tr><th>الموقع</th><th>المدينة</th><th>الحالة</th><th>المطلوب / تعيّن</th><th>في القائمة</th><th>أُرسل</th><th>مهتم</th><th>أُنشئت</th></tr></thead>
+          <thead><tr><th>الموقع</th><th>المصدر</th><th>المدينة</th><th>الحالة</th><th>المطلوب / تعيّن</th><th>في القائمة</th><th>أُرسل</th><th>مهتم</th><th>ينتظر موظفاً</th><th>أُنشئت</th></tr></thead>
           <tbody>
           <% campaigns.forEach(function (c) { %>
             <tr>
               <td><a href="/admin/campaigns/<%= c.id %>"><%= c.title %></a></td>
-              <td><%= c.city %></td>
+              <td><%= c.source === 'artalsys' ? 'النظام الرئيسي' + (c.need_id ? ' #' + c.need_id : '') : 'يدوية' %></td>
+              <td><% if (c.city) { %><%= c.city %><% } else { %><span class="bad-line">تحتاج مدينة</span><% } %></td>
               <td><span class="chip s-<%= c.status %>"><%= STATUS_LABELS[c.status] || c.status %></span></td>
               <td><%= c.count_needed %> / <%= c.count_hired %></td>
               <td><%= Number(c.pool) || 0 %></td>
               <td><%= Number(c.sent) || 0 %></td>
               <td><%= Number(c.interested) || 0 %></td>
+              <td><%- Number(c.review) ? '<b class="bad-line">' + Number(c.review) + '</b>' : '0' %></td>
               <td><%= fmtDateTime(c.created_at) %></td>
             </tr>
           <% }); %>

@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= campaign.title %> — حملات التوظيف</title>
+  <link rel="icon" type="image/png" href="/images/icon.png">
+  <link rel="stylesheet" href="/css/tailwind.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&display=swap"></noscript>
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"></noscript>
+  <style>
+    body { font-family: 'Inter', sans-serif; background: #f2f4f6; }
+    h1,h2,h3 { font-family: 'Manrope', sans-serif; }
+    .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+    select { background:white; border:1px solid #e0e3e5; border-radius:.6rem; padding:.3rem .5rem; font-size:12px; font-family:inherit; }
+    .card { background:#fff; border-radius:1rem; padding:1.5rem; }
+    .h2 { font-weight:700; color:#001736; font-size:16px; margin-bottom:.75rem; }
+    .hint { font-size:11.5px; color:#7594ca; }
+    .stats { display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:.75rem; }
+    @media (max-width: 900px) { .stats { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+    .stat { background:#f8f9fb; border-radius:.75rem; padding:.8rem 1rem; }
+    .stat b { display:block; font-size:22px; color:#001736; font-family:'Manrope',sans-serif; }
+    .stat span { font-size:12px; color:#43474f; }
+    .chip { display:inline-flex; align-items:center; font-size:11.5px; font-weight:600; padding:3px 9px; border-radius:99px; white-space:nowrap; background:#eceef0; color:#43474f; }
+    .st-interested,.st-slots_offered,.st-interview_booked,.st-interviewed,.st-passed,.st-docs_pending { background:#dbeafe; color:#1e40af }
+    .st-hired,.st-ready { background:#dcfce7; color:#15803d } .st-needs_review { background:#fef3c7; color:#a16207 }
+    .st-declined,.st-not_suitable,.st-opted_out,.st-send_failed { background:#ffdad6; color:#ba1a1a }
+    .st-contacted,.st-queued,.st-sending,.st-no_reply { background:#e6eefb; color:#002b5b }
+    .flag { display:inline-flex; align-items:center; gap:3px; font-size:11.5px; padding:2px 8px; border-radius:99px; background:#eceef0; color:#43474f; }
+    .flag.on { background:#dcfce7; color:#15803d; }
+    .grid4 { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:.8rem; }
+    .span2 { grid-column: span 2; } .span4 { grid-column: span 4; }
+    @media (max-width: 900px) { .grid4 { grid-template-columns:1fr; } .span2, .span4 { grid-column:auto; } }
+    .lbl { display:block; font-size:12px; color:#43474f; font-weight:600; margin-bottom:4px; }
+    .grid4 input, .grid4 select { background:white; border:1px solid #e0e3e5; border-radius:.6rem; padding:.45rem .6rem; font-size:13px; width:100%; font-family:inherit; }
+    .s-draft { background:#eceef0; color:#43474f } .s-active { background:#dcfce7; color:#15803d }
+    .s-paused { background:#fef3c7; color:#a16207 } .s-closed { background:#e6eefb; color:#002b5b }
+    .act { display:inline-flex; align-items:center; gap:4px; border:0; border-radius:10px; padding:8px 14px;
+           font-size:13px; font-weight:700; cursor:pointer; font-family:inherit; white-space:nowrap }
+    .act.p { background:#001736; color:#fff } .act.s { background:#eef2f7; color:#001736 }
+    .act.d { background:#ffdad6; color:#ba1a1a } .act[disabled] { opacity:.5; cursor:not-allowed }
+    .act.sm { padding:4px 9px; font-size:11.5px; border-radius:8px; }
+    .warn { background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:.75rem; padding:.75rem 1rem; font-size:13px; }
+    table.t { width:100%; border-collapse:collapse; font-size:12.5px; }
+    table.t th { background:#f8f9fb; color:#43474f; font-weight:600; text-align:right; padding:.55rem .6rem; white-space:nowrap; }
+    table.t td { padding:.55rem .6rem; border-top:1px solid #f2f4f6; vertical-align:top; }
+    table.t a { color:#002b5b; font-weight:600; }
+    .reasons { font-size:11px; color:#7594ca; line-height:1.5; white-space:normal; max-width:260px; }
+    .reply { font-size:12px; color:#191c1e; white-space:normal; max-width:260px; }
+    .ltr { direction:ltr; unicode-bidi:isolate; }
+  </style>
+</head>
+<body class="text-[#191c1e]">
+<%- include('../../../views/partials/sidebar', { currentPage: 'campaigns' }) %>
+<%
+  const c = campaign;
+  const card = c.site_card || {};
+  const ch = view.channel;
+  const ps = c.pool_summary;
+  const pct = (a, b) => b ? Math.round((a / b) * 100) + '%' : '—';
+  const remaining = Math.max(1, c.count_needed - c.count_hired);
+  const nextWave = Math.min(30, remaining * 3, byState.pool || 0);
+  const canSend = enabled && ch.ready && Boolean(c.city);
+  const ivSet = String(c.interviewers || '').split(',').filter(Boolean);
+  const EVT = { created: 'أُنشئت', edited: 'عُدّلت', pool_built: 'بُنيت القائمة', wave_queued: 'موجة في الانتظار', sent: 'أُرسلت الرسالة الأولى',
+                send_failed: 'تعذّر إرسال', reply: 'رد متقدم', state: 'تغيير حالة', paused_auto: 'توقفت تلقائياً', skipped: 'تُخطّي مرشح',
+                status_active: 'استُؤنفت', status_paused: 'أُوقفت مؤقتاً', status_closed: 'أُغلقت', msg: 'رد الوكيل', msg_failed: 'تعذّر رد الوكيل',
+                ai: 'تصنيف بالنموذج', reminded: 'أُرسل تذكير', remind_failed: 'تعذّر التذكير', closed_msg: 'رسالة اكتمال العدد',
+                docs_link: 'أُرسل رابط المرفقات', docs_link_failed: 'تعذّر رابط المرفقات', slots_unavailable: 'لا مواعيد', slot_taken: 'موعد حُجز للتو',
+                stalled: 'متعثرة', requeued: 'أُعيد للإرسال', cancel_reason: 'سبب الإلغاء' };
+  const OUT = { opened: 'فُتحت', wave_sent: 'موجة', interview_booked: 'مقابلة محجوزة', candidate_ready: 'مرشح جاهز', hired: 'تعيين',
+                filled: 'اكتمل العدد', stalled: 'متعثرة', closed: 'أُغلقت' };
+  const CLOSE = { filled: 'اكتمل العدد', cancelled: 'ألغاها النظام الرئيسي', manual: 'أُغلقت يدوياً' };
+  const pass = ['interview_booked', 'interviewed'];
+%>
+<div class="lg:mr-64 min-h-screen pt-14 lg:pt-0">
+  <header class="bg-white border-b border-[#eceef0] px-4 lg:px-8 py-4 lg:py-5 flex items-center justify-between gap-3 sticky top-14 lg:top-0 z-30">
+    <div class="min-w-0">
+      <div class="hint"><a href="/admin/campaigns">حملات التوظيف</a> ←</div>
+      <h1 class="text-xl font-bold text-[#001736]"><%= c.title %> <span class="chip s-<%= c.status %>" style="vertical-align:middle;"><%= STATUS_LABELS[c.status] || c.status %></span></h1>
+      <p class="text-xs text-[#43474f] mt-0.5">
+        <% if (c.city) { %><%= c.city %><% } else { %><b style="color:#b45309;">المدينة غير محددة</b><% } %> · نصف القطر <%= c.radius_km %> كم ·
+        <a class="ltr" style="color:#002b5b;" target="_blank" href="https://www.google.com/maps?q=<%= c.site_lat %>,<%= c.site_lng %>"><%= Number(c.site_lat).toFixed(5) %>, <%= Number(c.site_lng).toFixed(5) %></a>
+        · <%= c.gender === 'male' ? 'ذكور' : (c.gender === 'female' ? 'إناث' : 'الكل') %>
+        <%= c.job_title ? '· ' + c.job_title : '' %><%= c.deadline ? ' · المهلة ' + fmtDate(c.deadline) : '' %>
+        <% if (c.source === 'artalsys') { %> · من النظام الرئيسي (طلب #<%= c.need_id %><%= c.requested_by ? '، ' + c.requested_by : '' %>)<% } %>
+        <% if (c.status === 'closed' && c.close_reason) { %> · <%= CLOSE[c.close_reason] || c.close_reason %><% } %>
+      </p>
+    </div>
+  </header>
+
+  <main class="p-4 lg:p-8 space-y-5">
+    <% if (!enabled) { %><div class="warn">حملات التوظيف مطفأة من إعدادات الوحدة — لا إرسال ولا ردود آلية حتى تُفعَّل.</div><% } %>
+    <% if (enabled && !ch.ready) { %><div class="warn">الإرسال غير جاهز: <%= ch.reason %></div><% } %>
+    <% if (!view.inboundOn) { %><div class="warn">استقبال الردود مطفأ — ردود المتقدمين لن تُقرأ حتى يُشغَّل من إعدادات الوحدة.</div><% } %>
+    <% if (!c.city && c.status !== 'closed') { %><div class="warn">لم تُستنتج مدينة الموقع من إحداثياته (استورد بيانات الأحياء، أو اخترها من «تعديل الحملة» أدناه) — لا تُبنى القائمة بدونها.</div><% } %>
+    <% if (c.count_hired >= c.count_needed && c.status !== 'closed') { %><div class="warn" style="background:#ecfdf5;border-color:#a7f3d0;color:#065f46;">اكتمل العدد المطلوب — تُغلق الحملة في الدورة التالية.</div><% } %>
+
+    <div class="card">
+      <div class="stats">
+        <div class="stat"><b><%= c.count_hired %> / <%= c.count_needed %></b><span>تعيّن من المطلوب</span></div>
+        <div class="stat"><b><%= funnel.sent %></b><span>أُرسلت لهم · موجة <%= c.wave_no %></span></div>
+        <div class="stat"><b><%= funnel.replied %></b><span>ردّوا (<%= pct(funnel.replied, funnel.sent) %>)</span></div>
+        <div class="stat"><b><%= funnel.interested %></b><span>مهتمون (<%= pct(funnel.interested, funnel.replied) %>)</span></div>
+        <div class="stat"><b><%= funnel.booked %></b><span>حُجزت مقابلاتهم</span></div>
+        <div class="stat"><b><%= funnel.ready %></b><span>جاهزون للتعيين</span></div>
+      </div>
+      <div style="margin-top:.8rem;display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;">
+        <span class="hint">الأتمتة:</span>
+        <span class="flag <%= flags.autoWaves ? 'on' : '' %>">موجات تلقائية</span>
+        <span class="flag <%= flags.reminders ? 'on' : '' %>">تذكير</span>
+        <span class="flag <%= flags.booking ? 'on' : '' %>">عرض المواعيد وحجزها<%= flags.booking && !bookingState.ok ? ' (غير متاح: ' + bookingState.reason + ')' : '' %></span>
+        <span class="flag <%= flags.docs ? 'on' : '' %>">رابط المرفقات بعد النجاح</span>
+        <span class="flag <%= flags.ai ? 'on' : '' %>">فهم النص الحر</span>
+        <% if (c.need_id) { %><span class="flag <%= flags.link ? 'on' : '' %>">إبلاغ النظام الرئيسي</span><% } %>
+        <% if (isManager) { %><a class="hint" href="/admin/campaigns/settings#automation" style="text-decoration:underline;">تغيير</a><% } %>
+      </div>
+      <% if (ps) { %>
+      <p class="hint" style="margin-top:.8rem;">
+        القائمة: <%= ps.matched %> مطابقاً للشروط في <%= c.city %> · <%= ps.near %> معروفة المسافة داخل <%= c.radius_km %> كم ·
+        <%= ps.unknown %> حيّهم غير معروف (في آخر الترتيب) · <%= ps.far %> أبعد من نصف القطر (استُبعدوا)<%= ps.removed ? ' · ' + ps.removed + ' أزلتهم' : '' %>.
+      </p>
+      <% } %>
+      <% if (card.salary || card.hours || card.days_off || card.location || card.notes) { %>
+      <p class="hint" style="margin-top:.4rem;color:#43474f;">
+        بطاقة الموقع: <%= card.salary ? 'الراتب: ' + card.salary + ' · ' : '' %><%= card.hours ? 'الدوام: ' + card.hours + ' · ' : '' %><%= card.days_off ? 'الإجازات: ' + card.days_off + ' · ' : '' %><%= card.location ? 'المكان: ' + card.location + ' · ' : '' %><%= card.notes || '' %>
+      </p>
+      <% } %>
+      <p class="hint" style="margin-top:.4rem;">المقابِلون: <%= ivSet.length ? ivSet.join('، ') : 'الافتراضيون من إعدادات الوحدة' %></p>
+    </div>
+
+    <% if (isManager && c.status !== 'closed') { %>
+    <div class="card" style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;">
+      <% if (c.status === 'draft') { %>
+        <button class="act p" <%= canSend && nextWave ? '' : 'disabled' %> onclick="act('wave', null, 'اعتماد القائمة وإرسال الموجة الأولى إلى <%= nextWave %> مرشحاً؟\nتُرسل الرسائل واحدة تلو أخرى بمباعدة.')">
+          <span class="material-symbols-outlined" style="font-size:18px;">send</span> اعتماد وإرسال الموجة الأولى (<%= nextWave %>)
+        </button>
+        <button class="act s" <%= c.city && enabled ? '' : 'disabled' %> onclick="act('rebuild', null, 'إعادة بناء القائمة؟ تُحسب الشروط والمسافات من جديد، ويبقى من أزلته مُزالاً.')">إعادة بناء القائمة</button>
+      <% } else { %>
+        <button class="act p" <%= canSend && nextWave && c.status === 'active' ? '' : 'disabled' %> onclick="act('wave', null, 'إرسال موجة تالية إلى <%= nextWave %> مرشحاً؟')">
+          <span class="material-symbols-outlined" style="font-size:18px;">send</span> موجة تالية (<%= nextWave %>)
+        </button>
+        <% if (c.status === 'active') { %>
+          <button class="act s" onclick="act('status', { status: 'paused' }, 'إيقاف الإرسال مؤقتاً؟ ما في الانتظار يبقى حتى الاستئناف.')">إيقاف مؤقت</button>
+        <% } else { %>
+          <button class="act s" <%= canSend ? '' : 'disabled' %> onclick="act('status', { status: 'active' }, 'استئناف الإرسال؟')">استئناف</button>
+        <% } %>
+      <% } %>
+      <button class="act s" onclick="document.getElementById('edit').style.display = document.getElementById('edit').style.display === 'none' ? 'block' : 'none'">تعديل الحملة</button>
+      <button class="act d" onclick="act('status', { status: 'closed' }, 'إغلاق الحملة؟ ما لم يُرسل لا يُرسل، ولا تُقرأ ردود جديدة لهذه الحملة.')">إغلاق الحملة</button>
+      <span class="hint">في القائمة: <%= byState.pool || 0 %> · في الانتظار: <%= (byState.queued || 0) + (byState.sending || 0) %><%= c.next_wave_at && c.status === 'active' ? ' · الموجة التلقائية التالية بعد ' + fmtDateTime(c.next_wave_at) : '' %></span>
+    </div>
+
+    <div class="card" id="edit" style="display:<%= !c.city ? 'block' : 'none' %>;">
+      <div class="h2">تعديل الحملة</div>
+      <form class="grid4" onsubmit="return saveEdit(this)">
+        <div class="span2"><label class="lbl">اسم الموقع</label><input name="title" value="<%= c.title %>" maxlength="160"></div>
+        <div>
+          <label class="lbl">المدينة <%= c.status !== 'draft' ? '(بعد الاعتماد لا تتغير)' : '' %></label>
+          <select name="city" <%= c.status !== 'draft' ? 'disabled' : '' %>>
+            <option value="">— اختر —</option>
+            <% cities.forEach(function (x) { %><option value="<%= x %>" <%= x === c.city ? 'selected' : '' %>><%= x %></option><% }); %>
+          </select>
+        </div>
+        <div>
+          <label class="lbl">الجنس</label>
+          <select name="gender">
+            <option value="male" <%= c.gender === 'male' ? 'selected' : '' %>>ذكور</option>
+            <option value="female" <%= c.gender === 'female' ? 'selected' : '' %>>إناث</option>
+            <option value="any" <%= c.gender === 'any' ? 'selected' : '' %>>الكل</option>
+          </select>
+        </div>
+        <div><label class="lbl">نصف القطر (كم)</label><input name="radius_km" type="number" min="1" max="100" value="<%= c.radius_km %>"></div>
+        <div><label class="lbl">العدد المطلوب</label><input name="count_needed" type="number" min="1" max="200" value="<%= c.count_needed %>"></div>
+        <div><label class="lbl">المسمى الوظيفي</label><input name="job_title" value="<%= c.job_title || '' %>" maxlength="100"></div>
+        <div><label class="lbl">المهلة</label><input name="deadline" type="date" value="<%= c.deadline ? new Date(new Date(c.deadline).getTime() + 3 * 3600e3).toISOString().slice(0, 10) : '' %>"></div>
+        <div><label class="lbl">الراتب</label><input name="card_salary" value="<%= card.salary || '' %>" maxlength="300"></div>
+        <div><label class="lbl">الدوام</label><input name="card_hours" value="<%= card.hours || '' %>" maxlength="300"></div>
+        <div><label class="lbl">الإجازات</label><input name="card_days_off" value="<%= card.days_off || '' %>" maxlength="200"></div>
+        <div><label class="lbl">وصف المكان</label><input name="card_location" value="<%= card.location || '' %>" maxlength="300"></div>
+        <div class="span2"><label class="lbl">ملاحظات</label><input name="card_notes" value="<%= card.notes || '' %>" maxlength="500"></div>
+        <div class="span2">
+          <label class="lbl">المقابِلون</label>
+          <select name="interviewers" multiple size="3">
+            <% users.forEach(function (u) { %><option value="<%= u.username %>" <%= ivSet.includes(u.username) ? 'selected' : '' %>><%= u.full_name || u.username %></option><% }); %>
+          </select>
+        </div>
+        <div class="span4"><button class="act p" type="submit">حفظ التعديل<%= c.status === 'draft' ? ' وإعادة بناء القائمة' : '' %></button></div>
+      </form>
+    </div>
+    <% } %>
+
+    <div class="card">
+      <div class="h2">المرشحون (<%= candidates.length %>)</div>
+      <% if (!candidates.length) { %>
+      <p class="hint">لا مرشحين مطابقين. راجع المدينة والجنس ونصف القطر، أو استورد بيانات الأحياء ثم أعد بناء القائمة.</p>
+      <% } else { %>
+      <div style="overflow-x:auto;">
+        <table class="t">
+          <thead><tr><th>المتقدم</th><th>الحي</th><th>المسافة</th><th>النقاط</th><th>الحالة</th><th>آخر رد</th><th></th></tr></thead>
+          <tbody>
+          <% candidates.forEach(function (x) { const sent = !['pool','queued','sending','removed'].includes(x.state); %>
+            <tr>
+              <td><a href="/admin/applicants/<%= x.applicant_id %>" target="_blank"><%= x.full_name %></a><div class="hint ltr"><%= x.phone %></div></td>
+              <td><%= x.neighborhood || '—' %></td>
+              <td><%= x.distance_km != null ? Number(x.distance_km).toFixed(1) + ' كم' : '—' %><% if (x.geo_source === 'google') { %><div class="hint">من Google</div><% } %></td>
+              <td><b><%= x.score %></b><div class="reasons"><%= (x.reasons || []).join(' · ') %></div></td>
+              <td><span class="chip st-<%= x.state %>"><%= STATE_LABELS[x.state] || x.state %></span>
+                  <% if (x.state === 'needs_review' && x.handoff_reason) { %><div class="hint" style="color:#a16207;white-space:normal;max-width:220px;"><%= x.handoff_reason %></div><% } %>
+                  <% if (x.state === 'slots_offered' && x.slotList.length) { %><div class="hint" style="white-space:normal;max-width:220px;"><%= x.slotList.map(function (s, i) { return (i + 1) + ') ' + s.label; }).join(' · ') %></div><% } %>
+                  <% if (x.send_error) { %><div class="hint" style="color:#b45309;white-space:normal;max-width:200px;"><%= x.send_error %></div><% } %></td>
+              <td><div class="reply"><%= x.last_reply || '' %></div><% if (x.replied_at) { %><div class="hint"><%= fmtDateTime(x.replied_at) %></div><% } %></td>
+              <td style="white-space:nowrap;">
+                <% if (isManager && ['pool','queued'].includes(x.state) && c.status !== 'closed') { %>
+                  <button class="act sm s" onclick="setState(<%= x.id %>, 'removed')">إزالة</button>
+                <% } else if (isManager && x.state === 'removed' && c.status === 'draft') { %>
+                  <button class="act sm s" onclick="setState(<%= x.id %>, 'pool')">إرجاع</button>
+                <% } else if (sent && x.state !== 'removed') { %>
+                  <% if (pass.includes(x.state)) { %>
+                    <button class="act sm p" onclick="setState(<%= x.id %>, 'passed', 'نجح في المقابلة؟<%= flags.docs ? '\\nيصله رابط رفع الهوية والآيبان تلقائياً.' : '' %>')">نجح</button>
+                    <button class="act sm d" onclick="setState(<%= x.id %>, 'not_suitable', 'لم ينجح في المقابلة؟')">لم ينجح</button>
+                  <% } %>
+                  <% if (enabled && flags.booking && bookingState.ok && ['interested', 'needs_review'].includes(x.state) && c.status !== 'closed') { %>
+                    <button class="act sm s" onclick="candAct(<%= x.id %>, 'slots', 'إرسال 3 مواعيد مقابلة للمتقدم ليختار منها؟')">عرض المواعيد</button>
+                  <% } %>
+                  <% if (enabled && flags.docs && x.state === 'passed') { %>
+                    <button class="act sm s" onclick="candAct(<%= x.id %>, 'docs', 'إرسال رابط رفع الهوية والآيبان؟')">رابط المرفقات</button>
+                  <% } %>
+                  <% if (x.state === 'needs_review') { %>
+                    <button class="act sm s" onclick="setState(<%= x.id %>, 'contacted', 'إعادته للوكيل؟ يقرأ الوكيل رده التالي من جديد.')">إعادة للوكيل</button>
+                  <% } %>
+                  <select onchange="if (this.value) setState(<%= x.id %>, this.value)">
+                    <option value="">تغيير الحالة…</option>
+                    <% ['interested','needs_review','interviewed','passed','hired','not_suitable','declined'].forEach(function (s) { if (s !== x.state) { %>
+                    <option value="<%= s %>"><%= STATE_LABELS[s] %></option>
+                    <% } }); %>
+                  </select>
+                <% } else if (isManager && x.state === 'send_failed') { %>
+                  <button class="act sm s" onclick="candAct(<%= x.id %>, 'retry', 'إعادة إرساله؟ تحقّق أولاً من محادثته أن الرسالة لم تصل.')">إعادة الإرسال</button>
+                <% } %>
+              </td>
+            </tr>
+          <% }); %>
+          </tbody>
+        </table>
+      </div>
+      <% } %>
+    </div>
+
+    <% if (c.need_id) { %>
+    <div class="card">
+      <div class="h2">الإبلاغ للنظام الرئيسي (طلب #<%= c.need_id %>)</div>
+      <% if (!outbox.length) { %><p class="hint">لا أحداث بعد.</p><% } %>
+      <% outbox.forEach(function (o) { %>
+      <div style="font-size:12.5px;padding:.3rem 0;border-top:1px solid #f2f4f6;">
+        <b style="color:#001736;"><%= OUT[o.type] || o.type %></b> —
+        <span style="color:<%= o.status === 'sent' ? '#15803d' : (o.status === 'failed' ? '#ba1a1a' : '#a16207') %>;"><%= o.status === 'sent' ? 'وصل' : (o.status === 'failed' ? 'فشل نهائياً' : 'بانتظار الإرسال') %></span>
+        <% if (o.last_error && o.status !== 'sent') { %><span class="hint"> · <%= o.last_error %></span><% } %>
+        <span class="hint"> · محاولات <%= o.attempts %> · <%= fmtDateTime(o.sent_at || o.created_at) %></span>
+      </div>
+      <% }); %>
+      <% if (isManager && outbox.some(function (o) { return o.status === 'failed'; })) { %>
+        <button class="act sm s" style="margin-top:.6rem;" onclick="act('outbox/retry', null, 'إعادة إرسال الأحداث الفاشلة؟')">إعادة المحاولة</button>
+      <% } %>
+    </div>
+    <% } %>
+
+    <div class="card">
+      <div class="h2">السجل</div>
+      <% events.forEach(function (e) { let d = {}; try { d = JSON.parse(e.data || '{}') || {}; } catch (_) {} %>
+      <div style="font-size:12.5px;padding:.3rem 0;border-top:1px solid #f2f4f6;">
+        <b style="color:#001736;"><%= EVT[e.type] || e.type %></b>
+        <% if (e.type === 'wave_queued') { %> — موجة <%= d.wave %>: <%= d.size %> مرشحاً<% } %>
+        <% if (e.type === 'pool_built') { %> — <%= d.pool %> في القائمة<% } %>
+        <% if (e.type === 'reply') { %> — «<%= d.text || '' %>»<% } %>
+        <% if (e.type === 'state') { %> — <%= STATE_LABELS[d.from] || d.from %> ← <%= STATE_LABELS[d.to] || d.to %><% } %>
+        <% if (e.type === 'ai') { %> — <%= d.intent %><%= d.topic ? ' / ' + d.topic : '' %> (<%= Math.round((d.confidence || 0) * 100) %>%)<% } %>
+        <% if (e.type === 'msg') { %> — <%= d.key %><% } %>
+        <% if (e.type === 'stalled') { %> — <%= d.label %><% } %>
+        <% if (d.reason) { %> — <%= e.type === 'status_closed' ? (CLOSE[d.reason] || d.reason) : d.reason %><% } %>
+        <span class="hint"> · <%= e.actor || '' %> · <%= fmtDateTime(e.created_at) %></span>
+      </div>
+      <% }); %>
+    </div>
+  </main>
+</div>
+<script>
+  const CID = <%= c.id %>;
+  function post(url, body) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body || {}) })
+      .then(r => r.json().then(d => ({ ok: r.ok, d })));
+  }
+  function done({ ok, d }) { if (!ok) { alert(d.error || 'تعذّر التنفيذ'); return; } location.reload(); }
+  function act(kind, body, question) {
+    if (question && !confirm(question)) return;
+    post('/admin/campaigns/' + CID + '/' + kind, body).then(done).catch(() => alert('تعذّر الاتصال بالخادم'));
+  }
+  function setState(cid, state, question) {
+    if (question && !confirm(question)) return;
+    post('/admin/campaigns/' + CID + '/candidates/' + cid + '/state', { state })
+      .then(({ ok, d }) => {
+        if (ok && d.docs && d.docs.status && d.docs.status !== 'sent' && d.docs.reason) alert('سُجّل النجاح، ولم يُرسل رابط المرفقات: ' + d.docs.reason);
+        done({ ok, d });
+      }).catch(() => alert('تعذّر الاتصال بالخادم'));
+  }
+  function candAct(cid, kind, question) {
+    if (question && !confirm(question)) return;
+    post('/admin/campaigns/' + CID + '/candidates/' + cid + '/' + kind).then(done).catch(() => alert('تعذّر الاتصال بالخادم'));
+  }
+  function saveEdit(form) {
+    const f = new FormData(form);
+    const body = {};
+    for (const [k, v] of f.entries()) { if (k !== 'interviewers') body[k] = v; }
+    body.interviewers = f.getAll('interviewers').join(',');
+    post('/admin/campaigns/' + CID + '/edit', body).then(done).catch(() => alert('تعذّر الاتصال بالخادم'));
+    return false;
+  }
+</script>
+</body>
+</html>

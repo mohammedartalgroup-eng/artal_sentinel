@@ -10,13 +10,15 @@
  * لدى المزوّدين من صفحة الإعدادات.
  *
  * ⚠️ الميزة مطفأة افتراضياً (wa_inbound_enabled). وهي لا ترسل أي رسالة لأحد:
- *    تقرأ وتحفظ وتعرض فقط. مراسلة المتقدمين تأتي في المراحل التالية.
+ *    تقرأ وتحفظ وتعرض فقط، ثم تسلّم الرسالة لمحرّك الحملات (engine.js) الذي
+ *    يقرر بمفاتيحه هو إن كان سيفعل شيئاً.
  * ⚠️ لا يرمي عند التحميل — كل تحقق كسول.
  */
 
 const crypto = require('crypto');
-const inboundDb = require('../database/inbound-db');
-const db = inboundDb.db;
+const schema = require('./schema');
+const S = require('./settings');
+const db = schema.db;
 
 const CHATWOOT_MAX_SKEW_S = 15 * 60;
 const KEEP_UNMATCHED_DAYS = 30;     // رسائل أرقام ليست لمتقدمين: تُحذف بعدها
@@ -29,19 +31,14 @@ const SESSION_EVENTS = ['session.status', 'session.disconnected', 'session.restr
 const SECRET_SETTING = { openwa: 'wa_inbound_owa_secret', chatwoot: 'wa_inbound_cw_secret' };
 const SECRET_ENV     = { openwa: 'OPENWA_WEBHOOK_SECRET', chatwoot: 'CHATWOOT_WEBHOOK_SECRET' };
 // مفاتيح لا تُمرَّر إلى أي قالب
-const PRIVATE_SETTINGS = Object.values(SECRET_SETTING);
+const PRIVATE_SETTINGS = S.PRIVATE;
 
 // ─── الإعدادات (مخبأة لحظات: الـ webhook قد يصل عشرات المرات في الدقيقة) ─────
-let cache = { at: 0, value: null };
-async function settings() {
-  if (cache.value && Date.now() - cache.at < 15000) return cache.value;
-  cache = { at: Date.now(), value: await db.getSettings() };
-  return cache.value;
-}
-function invalidate() { cache.at = 0; }
+const settings = () => S.get();
+const invalidate = () => S.invalidate();
 
 async function featureOn() {
-  if (!inboundDb.state.ok) return false;
+  if (!schema.state.ok) return false;
   return (await settings()).wa_inbound_enabled === 'true';
 }
 
@@ -213,7 +210,7 @@ async function store(row) {
 //  نفسها، ثم بسؤال الجلسة. النجاح يُحفظ يوماً، والفشل عشر دقائق.
 const lidCache = new Map();
 let openwaClient = null;
-const openwa = () => (openwaClient ||= require('./openwa'));
+const openwa = () => (openwaClient ||= require('../../utils/openwa'));
 
 async function resolveLid(rowId, sessionRef, lid) {
   const hit = lidCache.get(lid);
@@ -233,11 +230,11 @@ async function resolveLid(rowId, sessionRef, lid) {
   return phone;
 }
 
-// الرد يُسلَّم لمحرّك الحملات (المرحلة 2) إن كان محمّلاً — فشله لا يمس الاستقبال
+// الرسالة (أو حدث الجلسة) تُسلَّم لمحرّك الحملات — فشله لا يمس الاستقبال
 function toCampaigns(row) {
-  let campaigns = null;
-  try { campaigns = require('./campaigns'); } catch { return; }
-  campaigns.onInbound(row).catch(e => console.error('[Inbound] campaigns:', e.message));
+  let engine = null;
+  try { engine = require('./engine'); } catch { return; }
+  engine.onInbound(row).catch(e => console.error('[Inbound] campaigns:', e.message));
 }
 
 /**
@@ -250,10 +247,10 @@ async function ingest(channel, payload, { idem = null } = {}) {
   const { inserted, id } = await store(row);
   if (inserted && row.lid && !row.phone) {
     setImmediate(() => resolveLid(id, row.session_ref, row.lid)
-      .then(phone => { if (phone) toCampaigns({ ...row, phone }); })
+      .then(phone => { if (phone) toCampaigns({ ...row, id, phone }); })
       .catch(e => console.error('[Inbound] lid:', e.message)));
-  } else if (inserted && row.phone && row.event === 'message') {
-    setImmediate(() => toCampaigns(row));
+  } else if (inserted && ((row.phone && row.event === 'message') || row.direction === 'sys')) {
+    setImmediate(() => toCampaigns({ ...row, id }));
   }
   return { stored: inserted, ignored: false, id: inserted ? id : null };
 }
@@ -261,7 +258,7 @@ async function ingest(channel, payload, { idem = null } = {}) {
 // ─── العرض ───────────────────────────────────────────────────────────────────
 /** محادثة رقم واحد، الأحدث أولاً — لملف المتقدم */
 async function thread(phone, limit = 60) {
-  if (!inboundDb.state.ok || !/^05\d{8}$/.test(String(phone || ''))) return [];
+  if (!schema.state.ok || !/^05\d{8}$/.test(String(phone || ''))) return [];
   const n = Math.max(1, Math.min(200, Number(limit) || 60));
   return db.all(
     `SELECT id, channel, direction, msg_type, body, COALESCE(sent_at, created_at) AS at
@@ -282,7 +279,7 @@ async function settingsView(req) {
   const s = await settings();
   const base = baseUrl(req);
   const view = {
-    ready: inboundDb.state.ok, error: inboundDb.state.error,
+    ready: schema.state.ok, error: schema.state.error,
     enabled: s.wa_inbound_enabled === 'true',
     urls: { openwa: hookUrl(base, 'openwa'), chatwoot: hookUrl(base, 'chatwoot') },
     secrets: { openwa: (await secretsFor('openwa')).length > 0, chatwoot: (await secretsFor('chatwoot')).length > 0 },
@@ -294,7 +291,7 @@ async function settingsView(req) {
     },
     day: [], lastIn: [], sessionEvents: [],
   };
-  if (!inboundDb.state.ok) return view;
+  if (!schema.state.ok) return view;
   [view.day, view.lastIn, view.sessionEvents] = await Promise.all([
     db.all(`SELECT channel, direction, COUNT(*) AS c FROM wa_inbound
              WHERE event = 'message' AND created_at >= NOW() - INTERVAL 1 DAY GROUP BY channel, direction`),
@@ -330,8 +327,11 @@ async function registerOpenwa(req) {
     }
   }
 
+  // جلسات المتقدمين، وجلسة الحملات المخصصة إن ضُبطت — كل رقم يُراسل منه يُسمع منه
+  const campaignSession = String((await settings()).wa_campaign_session || '').trim();
+  const sessions = [...new Set([...ow.applicantSessions(), campaignSession].filter(Boolean))];
   const results = [];
-  for (const sid of ow.applicantSessions()) {
+  for (const sid of sessions) {
     try {
       const mine = (await ow.listWebhooks(sid)).filter(h => h.url === url && h.id);
       for (const h of mine) await ow.deleteWebhook(sid, h.id).catch(e => console.warn('[Inbound] old hook delete:', e.message));
@@ -351,7 +351,7 @@ async function registerOpenwa(req) {
 
 /** webhook واحد على حساب Chatwoot لحدث message_created. Chatwoot يولّد السر ويعيده. */
 async function registerChatwoot(req) {
-  const cw = require('./chatwoot');
+  const cw = require('../../utils/chatwoot');
   if (!cw.isConfigured()) throw new Error('Chatwoot غير مهيأ');
   const url = hookUrl(baseUrl(req), 'chatwoot');
   requireHttps(url);
@@ -376,7 +376,7 @@ async function registerChatwoot(req) {
 //  رسائل أرقام ليست لمتقدمين لا مبرر لبقائها: تُحذف بعد 30 يوماً. ورسائل
 //  المتقدمين تبقى في ملفهم كبقية سجلهم. الحذف على دفعات حتى لا يطول القفل.
 async function cleanup() {
-  if (!inboundDb.state.ok) return;
+  if (!schema.state.ok) return;
   try {
     const a = await db.run(
       `DELETE FROM wa_inbound

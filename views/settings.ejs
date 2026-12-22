@@ -805,207 +805,30 @@
       </p>
     </div>
 
-    <%# استقبال ردود واتساب (المرحلة 1 من وكيل التوظيف) %>
-    <%
-      const IV = typeof inboundView !== 'undefined' ? inboundView : null;
-      const ivWhen = typeof fmtDateTime === 'function' ? fmtDateTime : (d) => String(d);
-      const ivBtn = 'background:#fff;color:#001736;border:1px solid #001736;border-radius:.6rem;padding:.45rem .9rem;font-size:.75rem;font-weight:600;cursor:pointer;white-space:nowrap;';
-      const ivCount = (ch, dir) => { const r = (IV && IV.day || []).find(x => x.channel === ch && x.direction === dir); return r ? r.c : 0; };
-      const ivLast = (ch) => { const r = (IV && IV.lastIn || []).find(x => x.channel === ch); return r && r.at ? ivWhen(r.at) : '—'; };
-      const ivTh = 'padding:.5rem .6rem;font-weight:600;color:#43474f;text-align:right;white-space:nowrap;';
-      const ivTd = 'padding:.5rem .6rem;border-top:1px solid #f2f4f6;white-space:nowrap;';
-      const IV_EVENT = { 'session.restriction': 'تقييد من واتساب', 'session.disconnected': 'انفصال', 'session.status': 'تغيّر الحالة' };
-    %>
-    <% if (IV) { %>
-    <div class="bg-white rounded-2xl p-7" id="inbound">
-      <h2 class="font-bold text-[#001736] text-base mb-1 flex items-center gap-2">
-        <span class="material-symbols-outlined text-lg">move_to_inbox</span>
-        استقبال ردود واتساب
-      </h2>
-      <p class="text-xs text-[#43474f] mb-5 leading-relaxed">
-        يحفظ ما يكتبه المتقدمون لأرقامنا، ويعرضه في ملف كل متقدم. لا يرسل أي رسالة لأحد.
-        يعمل بخطوتين: تسجيل الـ webhook لدى المزوّد بالزر أدناه، ثم تشغيل المفتاح.
-      </p>
-
-      <% if (!IV.ready) { %>
-      <p class="text-xs text-amber-700">الميزة غير جاهزة على هذا الخادم<%= IV.error ? ' — ' + IV.error : '' %>. بقية النظام يعمل.</p>
-      <% } else { %>
-      <form method="POST" action="/admin/settings" class="space-y-5">
-        <input type="hidden" name="form_section" value="inbound">
-        <div class="flex items-center justify-between p-4 bg-[#f8f9fb] rounded-xl">
-          <div>
-            <div class="text-sm font-semibold text-[#001736]">تشغيل استقبال الردود</div>
-            <div class="text-xs text-[#43474f] mt-0.5">عند الإيقاف يُرفض كل طلب وارد ولا يُحفظ شيء — ولا يتأثر أي جزء آخر من النظام</div>
-          </div>
-          <label class="relative inline-flex items-center cursor-pointer">
-            <input type="checkbox" name="wa_inbound_enabled" value="true" class="sr-only peer"
-                   <%= IV.enabled ? 'checked' : '' %>>
-            <div class="w-12 h-6 bg-[#e0e3e5] peer-focus:outline-none rounded-full peer
-                        peer-checked:after:translate-x-full peer-checked:after:border-white
-                        after:content-[''] after:absolute after:top-[2px] after:right-[2px]
-                        after:bg-white after:border-gray-300 after:border after:rounded-full
-                        after:h-5 after:w-5 after:transition-all peer-checked:bg-[#001736]"></div>
-          </label>
-        </div>
-        <button type="submit"
-                class="w-full bg-[#001736] text-white font-bold py-3.5 rounded-xl hover:bg-[#002b5b] transition-colors flex items-center justify-center gap-2">
-          <span class="material-symbols-outlined text-base">save</span>
-          حفظ
-        </button>
-      </form>
-
-      <div style="overflow-x:auto;" class="mt-6">
-        <table style="width:100%;border-collapse:collapse;font-size:.75rem;">
-          <thead><tr style="background:#f8f9fb;">
-            <th style="<%= ivTh %>">القناة</th><th style="<%= ivTh %>">التسجيل</th><th style="<%= ivTh %>">آخر 24 ساعة</th>
-            <th style="<%= ivTh %>">آخر رد وارد</th><th style="<%= ivTh %>"></th>
-          </tr></thead>
-          <tbody>
-            <% const owHooks = IV.registered.openwa; %>
-            <tr>
-              <td style="<%= ivTd %>font-weight:600;color:#001736;">OpenWA</td>
-              <td style="<%= ivTd %>white-space:normal;">
-                <% if (!IV.secrets.openwa || !owHooks) { %><span style="color:#b45309;">غير مسجّل</span><% } else { %>
-                  <% owHooks.forEach(function (h) { %>
-                  <div><span dir="ltr"><%= String(h.session).slice(0, 8) %></span> — <%= h.ok ? 'مسجّل ✓' : ('فشل: ' + h.error) %></div>
-                  <% }); %>
-                  <div style="color:#7594ca;"><%= IV.registered.openwaAt ? ivWhen(IV.registered.openwaAt) : '' %></div>
-                <% } %>
-              </td>
-              <td style="<%= ivTd %>">وارد <%= ivCount('openwa', 'in') %> · صادر <%= ivCount('openwa', 'out') %></td>
-              <td style="<%= ivTd %>"><%= ivLast('openwa') %></td>
-              <td style="<%= ivTd %>"><button type="button" onclick="registerInbound('openwa', this)" style="<%= ivBtn %>">تسجيل الـ webhook</button></td>
-            </tr>
-            <tr>
-              <td style="<%= ivTd %>font-weight:600;color:#001736;">Chatwoot</td>
-              <td style="<%= ivTd %>white-space:normal;">
-                <% if (!IV.secrets.chatwoot || !IV.registered.chatwoot) { %><span style="color:#b45309;">غير مسجّل</span><% } else { %>
-                  مسجّل ✓ <span style="color:#7594ca;">#<%= IV.registered.chatwoot %> <%= IV.registered.chatwootAt ? '— ' + ivWhen(IV.registered.chatwootAt) : '' %></span>
-                <% } %>
-              </td>
-              <td style="<%= ivTd %>">وارد <%= ivCount('chatwoot', 'in') %> · صادر <%= ivCount('chatwoot', 'out') %></td>
-              <td style="<%= ivTd %>"><%= ivLast('chatwoot') %></td>
-              <td style="<%= ivTd %>"><button type="button" onclick="registerInbound('chatwoot', this)" style="<%= ivBtn %>">تسجيل الـ webhook</button></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <% if (IV.sessionEvents && IV.sessionEvents.length) { %>
-      <div class="text-sm font-semibold text-[#001736] mt-4 mb-2">آخر أحداث الجلسات</div>
-      <% IV.sessionEvents.forEach(function (e) { %>
-      <div class="text-xs text-[#43474f]" style="padding:.25rem 0;">
-        <span style="font-weight:600;color:<%= e.event === 'session.restriction' ? '#b91c1c' : '#001736' %>;"><%= IV_EVENT[e.event] || e.event %></span>
-        — <span dir="ltr"><%= String(e.session_ref || '').slice(0, 8) %></span>
-        <%= e.body ? '— ' + e.body : '' %> · <%= ivWhen(e.created_at) %>
-      </div>
-      <% }); %>
-      <% } %>
-
-      <p class="text-[10px] text-[#7594ca] mt-4 leading-relaxed">
-        عنوان OpenWA: <span dir="ltr"><%= IV.urls.openwa %></span><br>
-        عنوان Chatwoot: <span dir="ltr"><%= IV.urls.chatwoot %></span><br>
-        كل طلب يجب أن يكون موقّعاً بسرّ القناة، وإلا يُرفض. رسائل الأرقام التي ليست لمتقدمين تُحذف بعد 30 يوماً.
-      </p>
-      <% } %>
-    </div>
-    <% } %>
-
-    <%# حملات التوظيف (المرحلة 2 من وكيل التوظيف) %>
-    <%
-      const CV = typeof campaignsView !== 'undefined' ? campaignsView : null;
-      const cvInboxes = typeof waInboxes !== 'undefined' ? waInboxes : [];
-      const cvWhen = typeof fmtDateTime === 'function' ? fmtDateTime : (d) => String(d);
-      const cvSel = CV ? (CV.provider === 'chatwoot' && CV.inbox ? 'chatwoot:' + CV.inbox : CV.provider) : '';
-    %>
-    <% if (CV) { %>
-    <div class="bg-white rounded-2xl p-7" id="campaigns">
+    <%# وحدة «وكيل التوظيف» — إعداداتها كلها في صفحتها؛ هنا سطر حالة ورابط فقط %>
+    <% if (typeof staffingCard !== 'undefined' && staffingCard) { const SC = staffingCard; %>
+    <div class="bg-white rounded-2xl p-7" id="staffing">
       <h2 class="font-bold text-[#001736] text-base mb-1 flex items-center gap-2">
         <span class="material-symbols-outlined text-lg">campaign</span>
-        حملات التوظيف
+        وكيل التوظيف (وحدة منفصلة)
       </h2>
-      <p class="text-xs text-[#43474f] mb-5 leading-relaxed">
-        حملة لموقع فيه نقص: يُختار المتقدمون القريبون منه ويُرسل لهم قالب «التواصل والتحقق من الجاهزية» على موجات بعد اعتمادك،
-        وتُقرأ أزرار ردهم تلقائياً. لا ذكاء اصطناعي ولا ردود آلية في هذه المرحلة.
+      <p class="text-xs text-[#43474f] mb-4 leading-relaxed">
+        استقبال ردود واتساب، وحملات سد النقص في المواقع، والربط مع النظام الرئيسي. كل إعداداتها في صفحتها، وكلها مطفأة حتى تشغّلها —
+        ولا تمس شيئاً من الإعدادات في هذه الصفحة.
       </p>
-
-      <% if (!CV.ready) { %>
-      <p class="text-xs text-amber-700">الميزة غير جاهزة على هذا الخادم<%= CV.error ? ' — ' + CV.error : '' %>. بقية النظام يعمل.</p>
-      <% } else { %>
-      <form method="POST" action="/admin/settings" class="space-y-5">
-        <input type="hidden" name="form_section" value="campaigns">
-        <div class="flex items-center justify-between p-4 bg-[#f8f9fb] rounded-xl">
-          <div>
-            <div class="text-sm font-semibold text-[#001736]">تفعيل حملات التوظيف</div>
-            <div class="text-xs text-[#43474f] mt-0.5">عند الإيقاف لا تُرسل أي رسالة حملة، وتختفي صفحة الحملات من القائمة — ولا يتأثر أي جزء آخر</div>
-          </div>
-          <label class="relative inline-flex items-center cursor-pointer">
-            <input type="checkbox" name="wa_campaigns_enabled" value="true" class="sr-only peer"
-                   <%= CV.enabled ? 'checked' : '' %>>
-            <div class="w-12 h-6 bg-[#e0e3e5] peer-focus:outline-none rounded-full peer
-                        peer-checked:after:translate-x-full peer-checked:after:border-white
-                        after:content-[''] after:absolute after:top-[2px] after:right-[2px]
-                        after:bg-white after:border-gray-300 after:border after:rounded-full
-                        after:h-5 after:w-5 after:transition-all peer-checked:bg-[#001736]"></div>
-          </label>
-        </div>
-
-        <div class="field">
-          <label class="block text-xs text-[#43474f] font-semibold uppercase tracking-wider mb-1.5">قناة الحملات</label>
-          <select name="campaign_channel">
-            <option value="" <%= cvSel === '' ? 'selected' : '' %>>نفس قناة الإشعارات الحالية</option>
-            <option value="openwa" <%= cvSel === 'openwa' ? 'selected' : '' %>>OpenWA (رقم واتساب ويب)</option>
-            <option value="chatwoot" <%= cvSel === 'chatwoot' ? 'selected' : '' %>>Chatwoot — الصندوق الافتراضي</option>
-            <% cvInboxes.forEach(function (b) { %>
-            <option value="chatwoot:<%= b.id %>" <%= cvSel === 'chatwoot:' + b.id ? 'selected' : '' %>>Chatwoot — <%= b.name %> (<%= b.phone %>)</option>
-            <% }); %>
-          </select>
-          <p class="text-[10px] text-[#7594ca] mt-1">مستقلة عن «مزوّد الإرسال» للإشعارات — تغيير أحدهما لا يمس الآخر. الجروبات تبقى على OpenWA.</p>
-        </div>
-
-        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;">
-          <div class="field">
-            <label class="block text-xs text-[#43474f] font-semibold uppercase tracking-wider mb-1.5">سقف الرسائل كل 24 ساعة</label>
-            <input type="number" name="campaign_daily_cap" min="1" max="1000" value="<%= CV.cap %>">
-          </div>
-          <div class="field">
-            <label class="block text-xs text-[#43474f] font-semibold uppercase tracking-wider mb-1.5">الإرسال من</label>
-            <input type="text" name="campaign_send_from" value="<%= CV.from %>" dir="ltr" pattern="[0-2][0-9]:[0-5][0-9]">
-          </div>
-          <div class="field">
-            <label class="block text-xs text-[#43474f] font-semibold uppercase tracking-wider mb-1.5">إلى (بتوقيت الرياض)</label>
-            <input type="text" name="campaign_send_to" value="<%= CV.to %>" dir="ltr" pattern="[0-2][0-9]:[0-5][0-9]">
-          </div>
-        </div>
-
-        <button type="submit"
-                class="w-full bg-[#001736] text-white font-bold py-3.5 rounded-xl hover:bg-[#002b5b] transition-colors flex items-center justify-center gap-2">
-          <span class="material-symbols-outlined text-base">save</span>
-          حفظ
-        </button>
-      </form>
-
-      <div class="text-xs text-[#43474f] mt-6 leading-relaxed" style="line-height:2;">
-        <div style="color:<%= CV.channel.ready ? '#15803d' : '#b45309' %>;">
-          الإرسال: <%= CV.channel.provider === 'openwa' ? 'OpenWA' : 'Chatwoot' %> · القالب: <%= CV.channel.tplName || '—' %>
-          <%= CV.channel.ready ? '✓' : '— ' + CV.channel.reason %>
-        </div>
-        <div style="color:<%= CV.inboundOn ? '#15803d' : '#b45309' %>;">
-          استقبال الردود: <%= CV.inboundOn ? 'يعمل ✓' : 'مطفأ — شغّله من بطاقة «استقبال ردود واتساب» حتى تُقرأ الردود' %>
-        </div>
-        <div style="color:<%= CV.geo.count ? '#15803d' : '#b45309' %>;">
-          بيانات الأحياء: <%= CV.geo.count ? CV.geo.count + ' حياً في ' + CV.geo.cities + ' مدينة' + (CV.geo.importedAt ? ' — ' + cvWhen(CV.geo.importedAt) : '') + ' ✓' : 'لم تُستورد بعد' %>
-          · Google للأحياء غير الموجودة: <%= CV.geo.googleKey ? 'مفعّل' : 'غير مضبوط (GOOGLE_MAPS_API_KEY)' %>
-        </div>
+      <div class="text-xs leading-relaxed" style="line-height:2;">
+        <% if (!SC.ready) { %>
+        <div style="color:#b45309;">الوحدة غير جاهزة على هذا الخادم<%= SC.error ? ' — ' + SC.error : '' %>. بقية النظام يعمل.</div>
+        <% } else { %>
+        <div>استقبال الردود: <b style="color:<%= SC.inbound ? '#15803d' : '#43474f' %>;"><%= SC.inbound ? 'يعمل' : 'مطفأ' %></b>
+          · الحملات: <b style="color:<%= SC.campaigns ? '#15803d' : '#43474f' %>;"><%= SC.campaigns ? 'تعمل' : 'مطفأة' %></b>
+          · الربط مع النظام الرئيسي: <b style="color:<%= SC.link ? '#15803d' : '#43474f' %>;"><%= SC.link ? 'يعمل' : 'مطفأ' %></b></div>
+        <% } %>
       </div>
-      <div style="margin-top:.75rem;">
-        <button type="button" onclick="importGeo(this)" style="background:#fff;color:#001736;border:1px solid #001736;border-radius:.6rem;padding:.45rem .9rem;font-size:.75rem;font-weight:600;cursor:pointer;white-space:nowrap;">استيراد بيانات الأحياء</button>
-      </div>
-      <p class="text-[10px] text-[#7594ca] mt-3 leading-relaxed">
-        تُنزَّل مرة واحدة إلى خادمنا من بيانات العنوان الوطني المفتوحة (<a href="<%= CV.geo.source || '#' %>" target="_blank" class="underline">المصدر</a>، ترخيص GPL-2.0)،
-        ويُحسب مركز كل حي من حدوده. لا تُنشر ولا تُرسل لأحد، والاستيراد لا يرسل أي رسالة.
-      </p>
-      <% } %>
+      <a href="/admin/campaigns/settings" class="inline-flex items-center gap-2 mt-4 bg-[#001736] text-white text-sm font-bold px-5 py-2.5 rounded-xl hover:bg-[#002b5b] transition-colors">
+        <span class="material-symbols-outlined text-base">settings</span>
+        إعدادات وكيل التوظيف
+      </a>
     </div>
     <% } %>
 
@@ -1149,47 +972,6 @@
     })
       .then(r => r.json().then(d => ({ ok: r.ok, d })))
       .then(({ ok, d }) => alert(ok ? (d.message || 'تم الإرسال') : ('فشل الإرسال: ' + (d.error || 'خطأ غير معروف'))))
-      .catch(() => alert('تعذّر الاتصال بالخادم'))
-      .finally(() => { btn.disabled = false; btn.textContent = old; btn.style.opacity = '1'; });
-  }
-
-  // تسجيل webhook الردود الواردة لدى المزوّد — لا يفعّل الاستقبال ولا يرسل شيئاً
-  function registerInbound(channel, btn) {
-    const name = channel === 'openwa' ? 'OpenWA' : 'Chatwoot';
-    if (!confirm('تسجيل webhook الردود الواردة في ' + name + '؟\nلا يرسل أي رسالة، والاستقبال يبقى بحسب المفتاح.')) return;
-    const old = btn.textContent;
-    btn.disabled = true; btn.textContent = 'جارٍ التسجيل…'; btn.style.opacity = '.6';
-    fetch('/admin/settings/wa-inbound/register', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ channel }),
-    })
-      .then(r => r.json().then(d => ({ ok: r.ok, d })))
-      .then(({ ok, d }) => {
-        if (!ok) { alert('فشل التسجيل: ' + (d.error || 'خطأ غير معروف')); return; }
-        if (channel === 'openwa') {
-          const lines = (d.results || []).map(x => x.session.slice(0, 8) + ': ' + (x.ok ? 'تم ✓' : 'فشل — ' + x.error));
-          alert('OpenWA\n' + lines.join('\n'));
-        } else {
-          alert('Chatwoot: ' + (d.reused ? 'كان مسجّلاً، وحُفظ سرّه ✓' : 'تم التسجيل ✓'));
-        }
-        location.hash = 'inbound'; location.reload();
-      })
-      .catch(() => alert('تعذّر الاتصال بالخادم'))
-      .finally(() => { btn.disabled = false; btn.textContent = old; btn.style.opacity = '1'; });
-  }
-
-  // استيراد بيانات الأحياء (لحساب المسافات) — لا يرسل شيئاً
-  function importGeo(btn) {
-    if (!confirm('تنزيل بيانات أحياء العنوان الوطني (حوالي 22 ميغابايت) وحساب مراكزها؟\nقد يستغرق دقيقة.')) return;
-    const old = btn.textContent;
-    btn.disabled = true; btn.textContent = 'جارٍ الاستيراد…'; btn.style.opacity = '.6';
-    fetch('/admin/campaigns/geo/import', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' } })
-      .then(r => r.json().then(d => ({ ok: r.ok, d })))
-      .then(({ ok, d }) => {
-        if (!ok) { alert('فشل الاستيراد: ' + (d.error || 'خطأ غير معروف')); return; }
-        alert('تم ✓ — ' + d.count + ' حياً في ' + d.cities + ' مدينة');
-        location.hash = 'campaigns'; location.reload();
-      })
       .catch(() => alert('تعذّر الاتصال بالخادم'))
       .finally(() => { btn.disabled = false; btn.textContent = old; btn.style.opacity = '1'; });
   }
