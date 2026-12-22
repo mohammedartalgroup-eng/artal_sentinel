@@ -414,7 +414,28 @@ async function messageStatus({ conversationId, messageId, since }) {
   };
 }
 
+// ─── webhooks الحساب (الردود الواردة) ────────────────────────────────────────
+//  Chatwoot يوقّع كل webhook بسرّ يولّده هو عند الإنشاء ويعيده في الاستجابة
+//  (و في القائمة). لا يرسل شيئاً لأي متقدم — قراءة وإنشاء فقط.
+async function listWebhooks() {
+  const d = await cwfetch('/webhooks', { idempotent: true, op: 'webhooks list' });
+  const list = d?.payload?.webhooks || d?.payload || [];
+  return Array.isArray(list) ? list : [];
+}
+
+/** @returns {Promise<{id:number, secret:string}>} */
+async function createWebhook({ url, subscriptions, name = 'artal-sentinel inbound' }) {
+  const d = await cwfetch('/webhooks', {
+    method: 'POST', op: 'webhook create',
+    body: { webhook: { url, name, subscriptions } },
+  });
+  const w = d?.payload?.webhook || d?.payload || d;
+  if (!w?.id || !w?.secret) throw new ChatwootError('لم يُرجع Chatwoot رقم الـ webhook أو سرّه', 'HTTP');
+  return { id: w.id, secret: String(w.secret) };
+}
+
 module.exports = {
   ChatwootError, isConfigured, status, inboxFor, toE164, ensureContact, sendTemplate, messageStatus,
   listWhatsAppInboxes, listTemplates, findTemplate, templateNames, templateVarCount, renderTemplate, renderFullText,
+  listWebhooks, createWebhook,
 };

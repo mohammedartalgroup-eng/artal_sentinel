@@ -45,6 +45,15 @@ try {
   console.error('[Leads] تعذّر تحميل ميزة التوصيات — الموقع يعمل طبيعياً:', e.message);
 }
 
+// «ردود واتساب الواردة» (webhooks OpenWA و Chatwoot) — مطفأة افتراضياً من الإعدادات.
+// نفس العزل: فشل تحميلها لا يوقف شيئاً.
+let inboundRouter = null;
+try {
+  inboundRouter = require('./routes/inbound');
+} catch (e) {
+  console.error('[Inbound] تعذّر تحميل ميزة الردود الواردة — الموقع يعمل طبيعياً:', e.message);
+}
+
 const seoCities     = jobsRouter.CITIES;   // بيانات المدن مضمّنة داخل الراوتر (تُرفَع مع الكود)
 
 const app = express();
@@ -67,6 +76,10 @@ app.use(helmet({
 // View engine
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
+
+// webhooks الردود الواردة قبل محلّل JSON العام: التحقق من توقيعها يحتاج الجسم
+// الخام كما وصل، فلها محلّلها الخاص داخل routes/inbound.js، ولا تمر بالجلسة.
+if (inboundRouter) app.use('/api/hooks/inbound', inboundRouter);
 
 // Body parsers — حد أقصى 2MB لمنع هجمات الـ payload الضخمة
 app.use(express.json({ limit: '2mb' }));

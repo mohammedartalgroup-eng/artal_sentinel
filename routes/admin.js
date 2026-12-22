@@ -17,6 +17,12 @@ const openwa         = require('../utils/openwa');     // مزوّد واتسا�
 const crypto         = require('crypto');
 const docAccess      = require('../utils/docAccess');   // تدقيق الاطّلاع والتحميل
 
+// ردود واتساب الواردة — تحميل كسول معزول: تعطّل الميزة لا يكسر لوحة التحكم
+function waInboundMod() {
+  try { return require('../utils/waInbound'); }
+  catch (e) { console.error('[Inbound] تعذّر التحميل:', e.message); return null; }
+}
+
 // ─── Rate Limiter — تسجيل الدخول فقط ─────────────────────────────────────────
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,   // 15 دقيقة minutes 
@@ -857,8 +863,12 @@ router.get('/applicants/:id', async (req, res) => {
       activeInterview = null;
     }
 
+    // محادثة واتساب الواردة (إن وُجدت) — تعطّلها يُخفي البطاقة فقط
+    const waIn = waInboundMod();
+    const waThread = waIn ? await waIn.thread(applicant.phone).catch(() => []) : [];
+
     res.render('applicant-detail', {
-      applicant, notes, activity, priorApps, accessLog,
+      applicant, notes, activity, priorApps, accessLog, waThread,
       emailState: emailCheck(applicant.email),
       STATUS_META, NOTE_TYPES, adminUser: req.session.adminUser,
       interviewsEnabled, googleConnected, activeInterview, waUrl, delivery, notifyChannels, jobTitleGuess,
@@ -1584,7 +1594,13 @@ router.get('/settings', requireManager, async (req, res) => {
     }
     const savedTpls = await tplStore.list();
 
+    // بطاقة «استقبال ردود واتساب» — بلا أي سرّ، وتعذّرها لا يمنع فتح الصفحة
+    const waIn = waInboundMod();
+    const inboundView = waIn ? await waIn.settingsView(req).catch(e => ({ ready: false, error: e.message })) : null;
+    for (const k of (waIn?.PRIVATE_SETTINGS || [])) delete settings[k];
+
     res.render('settings', {
+      inboundView,
       settings, success: req.query.saved, adminUser: req.session.adminUser,
       googleMsg: req.query.google || '',
       googleConn: {
@@ -1709,7 +1725,7 @@ router.post('/settings', requireManager, async (req, res) => {
   try {
     // القسم يحدد المفاتيح المسموح كتابتها — حتى لا يمس نموذجٌ مفاتيحَ نموذج آخر
     // (مثلاً: حفظ قواعد المقابلات كان سيُطفئ accepting_applications بالخطأ).
-    const SECTIONS = ['interviews', 'notifications'];
+    const SECTIONS = ['interviews', 'notifications', 'inbound'];
     const section = SECTIONS.includes(req.body.form_section) ? req.body.form_section : 'contact';
     // تُجمع القيم ثم تُكتب دفعةً واحدة — لا استعلام متوازٍ لكل مفتاح
     const updates = {};
@@ -1722,6 +1738,8 @@ router.post('/settings', requireManager, async (req, res) => {
       }
       // checkbox — unchecked sends nothing, so default to false
       if (req.body.accepting_applications === undefined) set('accepting_applications', 'false');
+    } else if (section === 'inbound') {
+      set('wa_inbound_enabled', req.body.wa_inbound_enabled === undefined ? 'false' : 'true');
     } else if (section === 'notifications') {
       const invalid = validateNotifySettings(req.body) || await validateWaInbox(req.body) || await validateWaProvider(req.body);
       if (invalid) return res.redirect('/admin/settings?err=' + encodeURIComponent(invalid) + '#notify');
@@ -1749,14 +1767,35 @@ router.post('/settings', requireManager, async (req, res) => {
     }
 
     await db.setSettings(updates);
+    if (section === 'inbound') waInboundMod()?.invalidate();
     await db.audit(req.session.adminId, req.session.adminUser, 'settings_update', 'settings', null, null,
       `${section} (${Object.keys(updates).length} مفتاحاً)${updates.wa_provider ? ` — مزوّد واتساب: ${updates.wa_provider}` : ''}`, req.ip);
-    const anchor = { interviews: '#interviews', notifications: '#notify' }[section] || '';
+    const anchor = { interviews: '#interviews', notifications: '#notify', inbound: '#inbound' }[section] || '';
     res.redirect(`/admin/settings?saved=1${anchor}`);
   } catch (err) {
     console.error('[Settings POST]', err.message);
     // الصفحة للمدير وحده — إظهار سبب الفشل يوفّر جولة كاملة في سجل الخادم
     res.redirect('/admin/settings?err=' + encodeURIComponent(`تعذّر الحفظ — ${err.message}`.slice(0, 200)));
+  }
+});
+
+// ─── تسجيل webhook الردود الواردة لدى المزوّد ────────────────────────────────
+//  OpenWA: على جلسات المتقدمين بسرّ نولّده ونحفظه. Chatwoot: على الحساب، والسر منه.
+//  لا يرسل رسالة لأحد، ولا يفعّل الاستقبال — التفعيل بمفتاح البطاقة نفسها.
+router.post('/settings/wa-inbound/register', requireManager, async (req, res) => {
+  const channel = req.body?.channel === 'chatwoot' ? 'chatwoot' : (req.body?.channel === 'openwa' ? 'openwa' : null);
+  if (!channel) return res.status(400).json({ error: 'قناة غير معروفة' });
+  const waIn = waInboundMod();
+  if (!waIn) return res.status(503).json({ error: 'ميزة الردود الواردة غير محمّلة' });
+  try {
+    const out = channel === 'openwa' ? await waIn.registerOpenwa(req) : await waIn.registerChatwoot(req);
+    const okCount = channel === 'openwa' ? out.results.filter(r => r.ok).length : 1;
+    await db.audit(req.session.adminId, req.session.adminUser, 'wa_inbound_register', 'settings', null, null,
+      `${channel} → ${out.url}${channel === 'openwa' ? ` (${okCount}/${out.results.length} جلسة)` : (out.reused ? ' (موجود مسبقاً)' : '')}`, req.ip);
+    res.json({ ok: true, ...out });
+  } catch (e) {
+    console.error('[Inbound register]', channel, e.message);
+    res.status(502).json({ error: String(e.message).slice(0, 300) });
   }
 });
 
