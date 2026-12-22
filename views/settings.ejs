@@ -911,6 +911,104 @@
     </div>
     <% } %>
 
+    <%# حملات التوظيف (المرحلة 2 من وكيل التوظيف) %>
+    <%
+      const CV = typeof campaignsView !== 'undefined' ? campaignsView : null;
+      const cvInboxes = typeof waInboxes !== 'undefined' ? waInboxes : [];
+      const cvWhen = typeof fmtDateTime === 'function' ? fmtDateTime : (d) => String(d);
+      const cvSel = CV ? (CV.provider === 'chatwoot' && CV.inbox ? 'chatwoot:' + CV.inbox : CV.provider) : '';
+    %>
+    <% if (CV) { %>
+    <div class="bg-white rounded-2xl p-7" id="campaigns">
+      <h2 class="font-bold text-[#001736] text-base mb-1 flex items-center gap-2">
+        <span class="material-symbols-outlined text-lg">campaign</span>
+        حملات التوظيف
+      </h2>
+      <p class="text-xs text-[#43474f] mb-5 leading-relaxed">
+        حملة لموقع فيه نقص: يُختار المتقدمون القريبون منه ويُرسل لهم قالب «التواصل والتحقق من الجاهزية» على موجات بعد اعتمادك،
+        وتُقرأ أزرار ردهم تلقائياً. لا ذكاء اصطناعي ولا ردود آلية في هذه المرحلة.
+      </p>
+
+      <% if (!CV.ready) { %>
+      <p class="text-xs text-amber-700">الميزة غير جاهزة على هذا الخادم<%= CV.error ? ' — ' + CV.error : '' %>. بقية النظام يعمل.</p>
+      <% } else { %>
+      <form method="POST" action="/admin/settings" class="space-y-5">
+        <input type="hidden" name="form_section" value="campaigns">
+        <div class="flex items-center justify-between p-4 bg-[#f8f9fb] rounded-xl">
+          <div>
+            <div class="text-sm font-semibold text-[#001736]">تفعيل حملات التوظيف</div>
+            <div class="text-xs text-[#43474f] mt-0.5">عند الإيقاف لا تُرسل أي رسالة حملة، وتختفي صفحة الحملات من القائمة — ولا يتأثر أي جزء آخر</div>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" name="wa_campaigns_enabled" value="true" class="sr-only peer"
+                   <%= CV.enabled ? 'checked' : '' %>>
+            <div class="w-12 h-6 bg-[#e0e3e5] peer-focus:outline-none rounded-full peer
+                        peer-checked:after:translate-x-full peer-checked:after:border-white
+                        after:content-[''] after:absolute after:top-[2px] after:right-[2px]
+                        after:bg-white after:border-gray-300 after:border after:rounded-full
+                        after:h-5 after:w-5 after:transition-all peer-checked:bg-[#001736]"></div>
+          </label>
+        </div>
+
+        <div class="field">
+          <label class="block text-xs text-[#43474f] font-semibold uppercase tracking-wider mb-1.5">قناة الحملات</label>
+          <select name="campaign_channel">
+            <option value="" <%= cvSel === '' ? 'selected' : '' %>>نفس قناة الإشعارات الحالية</option>
+            <option value="openwa" <%= cvSel === 'openwa' ? 'selected' : '' %>>OpenWA (رقم واتساب ويب)</option>
+            <option value="chatwoot" <%= cvSel === 'chatwoot' ? 'selected' : '' %>>Chatwoot — الصندوق الافتراضي</option>
+            <% cvInboxes.forEach(function (b) { %>
+            <option value="chatwoot:<%= b.id %>" <%= cvSel === 'chatwoot:' + b.id ? 'selected' : '' %>>Chatwoot — <%= b.name %> (<%= b.phone %>)</option>
+            <% }); %>
+          </select>
+          <p class="text-[10px] text-[#7594ca] mt-1">مستقلة عن «مزوّد الإرسال» للإشعارات — تغيير أحدهما لا يمس الآخر. الجروبات تبقى على OpenWA.</p>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;">
+          <div class="field">
+            <label class="block text-xs text-[#43474f] font-semibold uppercase tracking-wider mb-1.5">سقف الرسائل كل 24 ساعة</label>
+            <input type="number" name="campaign_daily_cap" min="1" max="1000" value="<%= CV.cap %>">
+          </div>
+          <div class="field">
+            <label class="block text-xs text-[#43474f] font-semibold uppercase tracking-wider mb-1.5">الإرسال من</label>
+            <input type="text" name="campaign_send_from" value="<%= CV.from %>" dir="ltr" pattern="[0-2][0-9]:[0-5][0-9]">
+          </div>
+          <div class="field">
+            <label class="block text-xs text-[#43474f] font-semibold uppercase tracking-wider mb-1.5">إلى (بتوقيت الرياض)</label>
+            <input type="text" name="campaign_send_to" value="<%= CV.to %>" dir="ltr" pattern="[0-2][0-9]:[0-5][0-9]">
+          </div>
+        </div>
+
+        <button type="submit"
+                class="w-full bg-[#001736] text-white font-bold py-3.5 rounded-xl hover:bg-[#002b5b] transition-colors flex items-center justify-center gap-2">
+          <span class="material-symbols-outlined text-base">save</span>
+          حفظ
+        </button>
+      </form>
+
+      <div class="text-xs text-[#43474f] mt-6 leading-relaxed" style="line-height:2;">
+        <div style="color:<%= CV.channel.ready ? '#15803d' : '#b45309' %>;">
+          الإرسال: <%= CV.channel.provider === 'openwa' ? 'OpenWA' : 'Chatwoot' %> · القالب: <%= CV.channel.tplName || '—' %>
+          <%= CV.channel.ready ? '✓' : '— ' + CV.channel.reason %>
+        </div>
+        <div style="color:<%= CV.inboundOn ? '#15803d' : '#b45309' %>;">
+          استقبال الردود: <%= CV.inboundOn ? 'يعمل ✓' : 'مطفأ — شغّله من بطاقة «استقبال ردود واتساب» حتى تُقرأ الردود' %>
+        </div>
+        <div style="color:<%= CV.geo.count ? '#15803d' : '#b45309' %>;">
+          بيانات الأحياء: <%= CV.geo.count ? CV.geo.count + ' حياً في ' + CV.geo.cities + ' مدينة' + (CV.geo.importedAt ? ' — ' + cvWhen(CV.geo.importedAt) : '') + ' ✓' : 'لم تُستورد بعد' %>
+          · Google للأحياء غير الموجودة: <%= CV.geo.googleKey ? 'مفعّل' : 'غير مضبوط (GOOGLE_MAPS_API_KEY)' %>
+        </div>
+      </div>
+      <div style="margin-top:.75rem;">
+        <button type="button" onclick="importGeo(this)" style="background:#fff;color:#001736;border:1px solid #001736;border-radius:.6rem;padding:.45rem .9rem;font-size:.75rem;font-weight:600;cursor:pointer;white-space:nowrap;">استيراد بيانات الأحياء</button>
+      </div>
+      <p class="text-[10px] text-[#7594ca] mt-3 leading-relaxed">
+        تُنزَّل مرة واحدة إلى خادمنا من بيانات العنوان الوطني المفتوحة (<a href="<%= CV.geo.source || '#' %>" target="_blank" class="underline">المصدر</a>، ترخيص GPL-2.0)،
+        ويُحسب مركز كل حي من حدوده. لا تُنشر ولا تُرسل لأحد، والاستيراد لا يرسل أي رسالة.
+      </p>
+      <% } %>
+    </div>
+    <% } %>
+
     <!-- Change Password -->
     <div class="bg-white rounded-2xl p-7">
       <h2 class="font-bold text-[#001736] text-base mb-1 flex items-center gap-2">
@@ -1075,6 +1173,22 @@
           alert('Chatwoot: ' + (d.reused ? 'كان مسجّلاً، وحُفظ سرّه ✓' : 'تم التسجيل ✓'));
         }
         location.hash = 'inbound'; location.reload();
+      })
+      .catch(() => alert('تعذّر الاتصال بالخادم'))
+      .finally(() => { btn.disabled = false; btn.textContent = old; btn.style.opacity = '1'; });
+  }
+
+  // استيراد بيانات الأحياء (لحساب المسافات) — لا يرسل شيئاً
+  function importGeo(btn) {
+    if (!confirm('تنزيل بيانات أحياء العنوان الوطني (حوالي 22 ميغابايت) وحساب مراكزها؟\nقد يستغرق دقيقة.')) return;
+    const old = btn.textContent;
+    btn.disabled = true; btn.textContent = 'جارٍ الاستيراد…'; btn.style.opacity = '.6';
+    fetch('/admin/campaigns/geo/import', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' } })
+      .then(r => r.json().then(d => ({ ok: r.ok, d })))
+      .then(({ ok, d }) => {
+        if (!ok) { alert('فشل الاستيراد: ' + (d.error || 'خطأ غير معروف')); return; }
+        alert('تم ✓ — ' + d.count + ' حياً في ' + d.cities + ' مدينة');
+        location.hash = 'campaigns'; location.reload();
       })
       .catch(() => alert('تعذّر الاتصال بالخادم'))
       .finally(() => { btn.disabled = false; btn.textContent = old; btn.style.opacity = '1'; });

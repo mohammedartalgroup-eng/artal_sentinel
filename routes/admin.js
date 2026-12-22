@@ -22,6 +22,11 @@ function waInboundMod() {
   try { return require('../utils/waInbound'); }
   catch (e) { console.error('[Inbound] تعذّر التحميل:', e.message); return null; }
 }
+// حملات التوظيف — نفس العزل
+function campaignsMod() {
+  try { return require('../utils/campaigns'); }
+  catch (e) { console.error('[Campaigns] تعذّر التحميل:', e.message); return null; }
+}
 
 // ─── Rate Limiter — تسجيل الدخول فقط ─────────────────────────────────────────
 const loginLimiter = rateLimit({
@@ -198,6 +203,19 @@ router.use((req, res, next) => {
   res.locals.fmtDateTime = (d) => d ? `${res.locals.fmtDate(d)} ${res.locals.fmtTime(d)}` : '—';
   next();
 });
+
+// رابط «حملات التوظيف» في القائمة الجانبية يظهر فقط بعد تفعيلها (إعداد مخبأ لحظات)
+router.use(async (req, res, next) => {
+  try { res.locals.campaignsOn = Boolean(await campaignsMod()?.enabled()); } catch { res.locals.campaignsOn = false; }
+  next();
+});
+
+// ─── حملات التوظيف (/admin/campaigns) — تُركَّب داخل try/catch ────────────────
+try {
+  router.use('/campaigns', require('./campaigns'));
+} catch (e) {
+  console.error('[Campaigns] تعذّر تحميل صفحات الحملات — بقية اللوحة تعمل:', e.message);
+}
 
 // إدارة المستخدمين — للمديرين فقط
 router.use('/users', requireManager, usersRouter);
@@ -1598,9 +1616,12 @@ router.get('/settings', requireManager, async (req, res) => {
     const waIn = waInboundMod();
     const inboundView = waIn ? await waIn.settingsView(req).catch(e => ({ ready: false, error: e.message })) : null;
     for (const k of (waIn?.PRIVATE_SETTINGS || [])) delete settings[k];
+    // بطاقة «حملات التوظيف» — تعذّرها لا يمنع فتح الصفحة
+    const camp = campaignsMod();
+    const campaignsView = camp ? await camp.settingsView().catch(e => ({ ready: false, error: e.message })) : null;
 
     res.render('settings', {
-      inboundView,
+      inboundView, campaignsView,
       settings, success: req.query.saved, adminUser: req.session.adminUser,
       googleMsg: req.query.google || '',
       googleConn: {
@@ -1725,7 +1746,7 @@ router.post('/settings', requireManager, async (req, res) => {
   try {
     // القسم يحدد المفاتيح المسموح كتابتها — حتى لا يمس نموذجٌ مفاتيحَ نموذج آخر
     // (مثلاً: حفظ قواعد المقابلات كان سيُطفئ accepting_applications بالخطأ).
-    const SECTIONS = ['interviews', 'notifications', 'inbound'];
+    const SECTIONS = ['interviews', 'notifications', 'inbound', 'campaigns'];
     const section = SECTIONS.includes(req.body.form_section) ? req.body.form_section : 'contact';
     // تُجمع القيم ثم تُكتب دفعةً واحدة — لا استعلام متوازٍ لكل مفتاح
     const updates = {};
@@ -1740,6 +1761,26 @@ router.post('/settings', requireManager, async (req, res) => {
       if (req.body.accepting_applications === undefined) set('accepting_applications', 'false');
     } else if (section === 'inbound') {
       set('wa_inbound_enabled', req.body.wa_inbound_enabled === undefined ? 'false' : 'true');
+    } else if (section === 'campaigns') {
+      const ch = String(req.body.campaign_channel || '');
+      const m = /^chatwoot:(\d+)$/.exec(ch);
+      if (!(ch === '' || ch === 'openwa' || ch === 'chatwoot' || m)) {
+        return res.redirect('/admin/settings?err=' + encodeURIComponent('قناة الحملات غير معروفة') + '#campaigns');
+      }
+      const cap = Number.parseInt(req.body.campaign_daily_cap, 10);
+      if (!Number.isInteger(cap) || cap < 1 || cap > 1000) {
+        return res.redirect('/admin/settings?err=' + encodeURIComponent('السقف اليومي بين 1 و1000') + '#campaigns');
+      }
+      const hh = (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ''));
+      if (!hh(req.body.campaign_send_from) || !hh(req.body.campaign_send_to)) {
+        return res.redirect('/admin/settings?err=' + encodeURIComponent('ساعات الإرسال بصيغة 09:00') + '#campaigns');
+      }
+      set('wa_campaigns_enabled', req.body.wa_campaigns_enabled === undefined ? 'false' : 'true');
+      set('wa_campaign_provider', m ? 'chatwoot' : ch);
+      set('wa_campaign_inbox_id', m ? m[1] : '');
+      set('campaign_daily_cap', String(cap));
+      set('campaign_send_from', req.body.campaign_send_from);
+      set('campaign_send_to', req.body.campaign_send_to);
     } else if (section === 'notifications') {
       const invalid = validateNotifySettings(req.body) || await validateWaInbox(req.body) || await validateWaProvider(req.body);
       if (invalid) return res.redirect('/admin/settings?err=' + encodeURIComponent(invalid) + '#notify');
@@ -1768,9 +1809,10 @@ router.post('/settings', requireManager, async (req, res) => {
 
     await db.setSettings(updates);
     if (section === 'inbound') waInboundMod()?.invalidate();
+    if (section === 'campaigns') campaignsMod()?.invalidate();
     await db.audit(req.session.adminId, req.session.adminUser, 'settings_update', 'settings', null, null,
       `${section} (${Object.keys(updates).length} مفتاحاً)${updates.wa_provider ? ` — مزوّد واتساب: ${updates.wa_provider}` : ''}`, req.ip);
-    const anchor = { interviews: '#interviews', notifications: '#notify', inbound: '#inbound' }[section] || '';
+    const anchor = { interviews: '#interviews', notifications: '#notify', inbound: '#inbound', campaigns: '#campaigns' }[section] || '';
     res.redirect(`/admin/settings?saved=1${anchor}`);
   } catch (err) {
     console.error('[Settings POST]', err.message);

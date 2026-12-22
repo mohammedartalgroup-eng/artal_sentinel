@@ -233,6 +233,13 @@ async function resolveLid(rowId, sessionRef, lid) {
   return phone;
 }
 
+// الرد يُسلَّم لمحرّك الحملات (المرحلة 2) إن كان محمّلاً — فشله لا يمس الاستقبال
+function toCampaigns(row) {
+  let campaigns = null;
+  try { campaigns = require('./campaigns'); } catch { return; }
+  campaigns.onInbound(row).catch(e => console.error('[Inbound] campaigns:', e.message));
+}
+
 /**
  * يُستدعى بعد التحقق من التوقيع. يعيد { stored, ignored } — ولا يرمي إلا لخطأ
  * قاعدة (فيرد المسار 500 ويعيد المزوّد الإرسال، والتفرّد يمنع التكرار).
@@ -242,7 +249,11 @@ async function ingest(channel, payload, { idem = null } = {}) {
   if (!row) return { stored: false, ignored: true };
   const { inserted, id } = await store(row);
   if (inserted && row.lid && !row.phone) {
-    setImmediate(() => resolveLid(id, row.session_ref, row.lid).catch(e => console.error('[Inbound] lid:', e.message)));
+    setImmediate(() => resolveLid(id, row.session_ref, row.lid)
+      .then(phone => { if (phone) toCampaigns({ ...row, phone }); })
+      .catch(e => console.error('[Inbound] lid:', e.message)));
+  } else if (inserted && row.phone && row.event === 'message') {
+    setImmediate(() => toCampaigns(row));
   }
   return { stored: inserted, ignored: false, id: inserted ? id : null };
 }

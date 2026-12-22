@@ -51,6 +51,14 @@
       <span class="material-symbols-outlined text-lg">video_call</span>
       <span>المقابلات</span>
     </a>
+    <% if (locals.campaignsOn) { %>
+    <a href="/admin/campaigns"
+       class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all
+              <%= currentPage === 'campaigns' ? 'bg-white/10 text-white' : 'text-[#7594ca] hover:bg-white/5 hover:text-white' %>">
+      <span class="material-symbols-outlined text-lg">campaign</span>
+      <span>حملات التوظيف</span>
+    </a>
+    <% } %>
 
     <div class="border-t border-white/10 my-3"></div>
     <a href="/admin/performance"
