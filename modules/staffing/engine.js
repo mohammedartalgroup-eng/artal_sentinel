@@ -1090,7 +1090,6 @@ async function retrySend(campaignId, candidateId, actor) {
 
 // ─── من النظام الرئيسي (link.js) ─────────────────────────────────────────────
 async function upsertNeed(v) {
-  const s = await settings();
   const existing = await db.get('SELECT id FROM staffing_campaigns WHERE need_id = ?', [v.need_id]);
   if (existing) {
     const c = await getCampaign(existing.id);
@@ -1123,11 +1122,8 @@ async function upsertNeed(v) {
   await event(id, null, 'created', { from: 'artalsys', need_id: v.need_id, city, city_source: citySource, count: v.count }, v.requested_by || 'النظام الرئيسي');
   let pool = null;
   if (city) pool = await buildPool(id, 'النظام الرئيسي').catch(e => { console.error('[Staffing] need pool:', e.message); return null; });
-  let c = await getCampaign(id);
-  if (pool?.pool && S.on(s, 'campaign_auto_approve') && S.on(s, 'wa_campaigns_enabled')) {
-    await queueWave(id, `${SYS} (اعتماد تلقائي)`);
-    c = await getCampaign(id);
-  }
+  // تبقى «مسودة» دائماً: لا إرسال قبل أن يضغط الموظف «إرسال الموجة الأولى» بنفسه — لا يوجد إطلاق تلقائي
+  const c = await getCampaign(id);
   await report(c, 'opened', { candidates_found: pool?.pool ?? 0, city: city || null, status: c.status });
   return { campaign: c, created: true, pool };
 }

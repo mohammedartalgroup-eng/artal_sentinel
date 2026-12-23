@@ -105,7 +105,7 @@ function readSection(section, b) {
       campaign_send_from: b.campaign_send_from, campaign_send_to: b.campaign_send_to,
     });
   } else if (section === 'automation') {
-    for (const k of ['campaign_auto_approve', 'campaign_auto_waves', 'campaign_reminders', 'campaign_booking', 'campaign_docs_on_pass',
+    for (const k of ['campaign_auto_waves', 'campaign_reminders', 'campaign_booking', 'campaign_docs_on_pass',
       'campaign_replies', 'campaign_close_msg', 'campaign_handoff_detect']) u[k] = checkbox(b, k);
     intIn('campaign_wave_wait_h', b.campaign_wave_wait_h, 1, 168, 'الانتظار قبل الموجة التالية (ساعات)');
     intIn('campaign_no_reply_h', b.campaign_no_reply_h, 1, 168, 'مهلة الرد (ساعات)');

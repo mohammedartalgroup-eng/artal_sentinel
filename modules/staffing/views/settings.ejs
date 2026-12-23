@@ -143,11 +143,8 @@
       <p class="sub">كل خطوة بمفتاحها، وكلها تعمل فقط والحملات مفعّلة. المطفأ منها يتركه الوكيل للموظف كما في الحملة اليدوية.</p>
       <form method="POST" action="/admin/campaigns/settings">
         <input type="hidden" name="form_section" value="automation">
-        <label class="sw"><div><div class="t">الاعتماد التلقائي لطلبات النظام الرئيسي</div>
-          <div class="d">طلب «بدء البحث» يرسل موجته الأولى فوراً بلا مراجعة القائمة. يُنصح بإبقائه مطفأً حتى تثق بالنتائج.</div></div>
-          <input type="checkbox" name="campaign_auto_approve" value="true" <%= chk('campaign_auto_approve') %>></label>
         <label class="sw"><div><div class="t">الموجات التلقائية</div>
-          <div class="d">إن لم يكتمل العدد بعد مهلة الانتظار تُرسل موجة تالية (ثلاثة أضعاف الناقص، حتى 30). وإن نفد المرشحون تُعلَّم «متعثرة» ويُبلَّغ النظام الرئيسي.</div></div>
+          <div class="d">للحملات التي أطلقتَ موجتها الأولى بنفسك فقط: إن لم يكتمل العدد بعد مهلة الانتظار تُرسل موجة تالية (ثلاثة أضعاف الناقص، حتى 30). وإن نفد المرشحون تُعلَّم «متعثرة» ويُبلَّغ النظام الرئيسي.</div></div>
           <input type="checkbox" name="campaign_auto_waves" value="true" <%= chk('campaign_auto_waves') %>></label>
         <label class="sw"><div><div class="t">تذكير من لم يرد (مرة واحدة)</div>
           <div class="d">بعد مهلة الرد يُرسل تذكير واحد، ثم يُعلَّم «لم يرد». Chatwoot: بالقالب نفسه. OpenWA: بنص «التذكير».</div></div>

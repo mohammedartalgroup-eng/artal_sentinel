@@ -28,7 +28,6 @@ const DEFAULTS = {
   campaign_last_send_ms: '0',     // قفل المباعدة بين الرسائل (يتقاسمه أكثر من نسخة)
 
   // الأتمتة — كلها مطفأة
-  campaign_auto_approve: 'false', // حملة من النظام الرئيسي ترسل موجتها الأولى بلا اعتماد
   campaign_auto_waves: 'false',   // موجة تالية تلقائياً إن لم يكتمل العدد
   campaign_wave_wait_h: '24',
   campaign_reminders: 'false',    // تذكير واحد لمن لم يرد
