@@ -277,4 +277,14 @@ async function extractFromImage(docLabel, fields, filePath, mime) {
   };
 }
 
-module.exports = { isConfigured, provider, model, extractDocumentFields, supportsVision, extractFromImage };
+/**
+ * نداء JSON عام بنفس المزوّد ونموذجه — لوحدة وكيل التوظيف (modules/staffing/ai.js)
+ * تصنّف به رد المتقدم الحر. لا يمس مسار المستندات أعلاه. يرمي عند الفشل.
+ * @returns {Promise<object|null>} null = الرد ليس JSON
+ */
+async function generateJson(prompt) {
+  if (!isConfigured()) throw new Error('لا مفتاح لنموذج الذكاء الاصطناعي');
+  return parseJson(await CALLERS[provider()](String(prompt || '')));
+}
+
+module.exports = { isConfigured, provider, model, extractDocumentFields, supportsVision, extractFromImage, generateJson };

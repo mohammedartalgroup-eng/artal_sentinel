@@ -295,8 +295,48 @@ async function sendToGroup({ chatId, text }) {
   return sendFailover({ chatId, text, sessions: groupSessions() });
 }
 
+// ─── webhooks الجلسة (الردود الواردة) ────────────────────────────────────────
+//  OpenWA يرسل أحداث كل جلسة إلى عنوان نسجّله عليها، موقّعةً بـ HMAC بسرّ نعطيه
+//  إياه عند التسجيل. لا يرسل شيئاً لأي متقدم — تسجيل وحذف وقراءة فقط.
+const listItems = (d) => (Array.isArray(d) ? d : (d?.data || d?.webhooks || []));
+
+async function listWebhooks(sid) {
+  const d = await owfetch('/webhooks', { op: 'webhooks list', timeoutMs: 8000, session: sid });
+  return listItems(d).filter(h => h && typeof h === 'object');
+}
+
+async function createWebhook(sid, { url, secret, events }) {
+  const d = await owfetch('/webhooks', {
+    method: 'POST', op: 'webhook create', timeoutMs: 10000, session: sid,
+    body: { url, secret, events, retryCount: 3 },
+  });
+  const id = d?.id || d?.data?.id;
+  if (!id) throw new OpenWaError('لم يُرجع OpenWA رقم الـ webhook', 'NO_ID');
+  return String(id);
+}
+
+async function deleteWebhook(sid, hookId) {
+  await owfetch(`/webhooks/${encodeURIComponent(hookId)}`, { method: 'DELETE', op: 'webhook delete', timeoutMs: 8000, session: sid });
+}
+
+/**
+ * واتساب الحديث قد يخفي رقم المرسل خلف معرّف «…@lid». نسأل الجلسة عن الرقم
+ * الذي يقابله (لا يرسل رسالة). يعيد أرقاماً دولية فقط (9665…) أو null.
+ */
+async function lidPhone(sid, lid) {
+  const digits = String(lid || '').replace(/@lid$/, '').replace(/:\d+$/, '');
+  if (!/^\d{6,25}$/.test(digits)) return null;
+  const d = await owfetch(`/contacts/${encodeURIComponent(`${digits}@lid`)}/phone`, { op: 'lid phone', timeoutMs: 8000, session: sid });
+  const raw = d?.phone ?? d?.data?.phone;
+  const phone = String(raw ?? '').replace(/\D+/g, '');
+  // الجلسة قد تعيد المعرّف نفسه حين لا تعرف الرقم — ليس رقم جوال
+  if (!phone || phone === digits || !/^[1-9]\d{7,14}$/.test(phone)) return null;
+  return phone;
+}
+
 module.exports = {
   OpenWaError, isConfigured, status, chatIdFor, session, sendText, messageStatus,
   applicantSessions, groupSessions, groupReady, groupSessionsStatus, backupSessionsStatus, anyReady,
   sendApplicant, sendToGroup,
+  listWebhooks, createWebhook, deleteWebhook, lidPhone,
 };

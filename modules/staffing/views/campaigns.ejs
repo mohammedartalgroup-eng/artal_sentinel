@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>حملات التوظيف — أرتال Sentinel</title>
+  <link rel="icon" type="image/png" href="/images/icon.png">
+  <link rel="stylesheet" href="/css/tailwind.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&display=swap"></noscript>
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"></noscript>
+  <style>
+    body { font-family: 'Inter', sans-serif; background: #f2f4f6; }
+    h1,h2,h3 { font-family: 'Manrope', sans-serif; }
+    .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+    input, select, textarea { background:white; border:1px solid #e0e3e5; border-radius:0.75rem;
+      padding:0.5rem 0.75rem; font-size:0.875rem; width:100%; outline:none; font-family:inherit; }
+    input:focus, select:focus, textarea:focus { border-color:#7594ca; }
+    .card { background:#fff; border-radius:1rem; padding:1.5rem; }
+    .lbl { display:block; font-size:12px; color:#43474f; font-weight:600; margin-bottom:4px; }
+    .hint { font-size:11px; color:#7594ca; margin-top:3px; }
+    .grid4 { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:1rem; }
+    .span2 { grid-column: span 2; } .span4 { grid-column: span 4; }
+    @media (max-width: 900px) { .grid4 { grid-template-columns:1fr; } .span2, .span4 { grid-column:auto; } }
+    .chip { display:inline-flex; align-items:center; gap:4px; font-size:11.5px; font-weight:600; padding:4px 10px; border-radius:99px; white-space:nowrap; }
+    .s-draft { background:#eceef0; color:#43474f } .s-active { background:#dcfce7; color:#15803d }
+    .s-paused { background:#fef3c7; color:#a16207 } .s-closed { background:#e6eefb; color:#002b5b }
+    .btn { display:inline-flex; align-items:center; gap:6px; border:0; border-radius:12px; padding:10px 18px;
+           font-size:14px; font-weight:700; cursor:pointer; font-family:inherit; background:#001736; color:#fff; }
+    .btn:hover { background:#002b5b }
+    .warn { background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:.75rem; padding:.75rem 1rem; font-size:13px; }
+    .ok-line { color:#15803d } .bad-line { color:#b45309 }
+    table.t { width:100%; border-collapse:collapse; font-size:13px; }
+    table.t th { background:#f8f9fb; color:#43474f; font-weight:600; text-align:right; padding:.6rem .7rem; white-space:nowrap; }
+    table.t td { padding:.6rem .7rem; border-top:1px solid #f2f4f6; white-space:nowrap; }
+    table.t a { color:#002b5b; font-weight:600; }
+    .ltr { direction:ltr; unicode-bidi:isolate; }
+  </style>
+</head>
+<body class="text-[#191c1e]">
+<%- include('../../../views/partials/sidebar', { currentPage: 'campaigns' }) %>
+
+<div class="lg:mr-64 min-h-screen pt-14 lg:pt-0">
+  <header class="bg-white border-b border-[#eceef0] px-4 lg:px-8 py-4 lg:py-5 flex items-center justify-between gap-3 sticky top-14 lg:top-0 z-30">
+    <div class="min-w-0">
+      <h1 class="text-xl font-bold text-[#001736]">حملات التوظيف</h1>
+      <p class="text-xs text-[#43474f] mt-0.5">موقع فيه نقص: نختار المتقدمين القريبين منه بقواعد ثابتة، ونراسلهم على موجات، ونتابعهم حتى التعيين.</p>
+    </div>
+    <% if (isManager) { %>
+    <a href="/admin/campaigns/settings" class="btn" style="background:#fff;color:#001736;border:1px solid #001736;padding:8px 14px;font-size:13px;">
+      <span class="material-symbols-outlined" style="font-size:18px;">settings</span> إعدادات الوحدة
+    </a>
+    <% } %>
+  </header>
+
+  <main class="p-4 lg:p-8 space-y-5">
+    <% if (error) { %><div class="warn"><%= error %></div><% } %>
+
+    <% if (!enabled) { %>
+    <div class="warn">
+      حملات التوظيف مطفأة — لا يُنشأ شيء ولا يُرسل شيء.
+      <% if (isManager) { %>فعّلها من <a href="/admin/campaigns/settings#switches" style="font-weight:700;text-decoration:underline;">إعدادات وكيل التوظيف</a>.<% } %>
+    </div>
+    <% } %>
+
+    <% if (isManager) { const ch = view.channel; %>
+    <div class="card">
+      <div style="font-weight:700;color:#001736;margin-bottom:.5rem;">الجاهزية</div>
+      <div style="font-size:13px;line-height:2;">
+        <div class="<%= ch.ready ? 'ok-line' : 'bad-line' %>">
+          قناة الإرسال: <%= ch.provider === 'openwa' ? 'OpenWA' : ('Chatwoot' + (ch.inbox ? ' (صندوق ' + ch.inbox + ')' : '')) %><%= ch.sameAsNotify ? ' — نفس قناة الإشعارات' : '' %>
+          · القالب: <%= ch.tplName || '—' %> <%= ch.ready ? '✓' : '— ' + ch.reason %>
+        </div>
+        <div class="<%= view.inboundOn ? 'ok-line' : 'bad-line' %>">
+          استقبال الردود: <%= view.inboundOn ? 'يعمل ✓' : 'مطفأ — الردود لن تُقرأ حتى يُشغَّل من إعدادات الوحدة' %>
+        </div>
+        <div class="<%= view.linkOn ? 'ok-line' : '' %>">
+          الربط مع النظام الرئيسي: <%= view.linkOn ? 'يعمل ✓ — تصل طلبات «بدء البحث» هنا مسودات بانتظار اعتمادك' : 'مطفأ — الحملات يدوية من هذه الصفحة فقط' %>
+        </div>
+        <div class="<%= view.geo.count ? 'ok-line' : 'bad-line' %>">
+          بيانات الأحياء: <%= view.geo.count ? (view.geo.count + ' حياً في ' + view.geo.cities + ' مدينة ✓') : 'لم تُستورد — المسافات غير معروفة حتى تُستورد من الإعدادات' %>
+        </div>
+      </div>
+    </div>
+    <% } %>
+
+    <% if (enabled && isManager) { %>
+    <div class="card">
+      <h2 style="font-weight:700;color:#001736;font-size:16px;margin-bottom:.25rem;">حملة جديدة</h2>
+      <p class="hint" style="margin-bottom:1rem;">تُبنى قائمة المرشحين فور الإنشاء، ولا يُرسل شيء حتى تراجعها وتعتمد الموجة الأولى.</p>
+      <form method="POST" action="/admin/campaigns" class="grid4">
+        <div class="span2">
+          <label class="lbl">اسم الموقع *</label>
+          <input name="title" required minlength="3" maxlength="160" placeholder="مثال: موقع العليا — مجمع تجاري">
+        </div>
+        <div>
+          <label class="lbl">المدينة *</label>
+          <select name="city" required>
+            <option value="">— اختر —</option>
+            <% cities.forEach(function (c) { %><option value="<%= c %>"><%= c %></option><% }); %>
+          </select>
+        </div>
+        <div>
+          <label class="lbl">الجنس المطلوب *</label>
+          <select name="gender" required>
+            <option value="male">ذكور</option>
+            <option value="female">إناث</option>
+            <option value="any">الكل</option>
+          </select>
+        </div>
+        <div class="span2">
+          <label class="lbl">إحداثيات الموقع *</label>
+          <input name="location" required class="ltr" placeholder="24.7741, 46.6386">
+          <div class="hint">انسخها من خرائط Google (ضغطة مطوّلة على الموقع)، أو الصق رابط الخرائط الكامل. الروابط المختصرة لا تحمل الإحداثيات.</div>
+        </div>
+        <div>
+          <label class="lbl">نصف القطر (كم) *</label>
+          <input name="radius_km" type="number" min="1" max="100" value="15" required>
+        </div>
+        <div>
+          <label class="lbl">العدد المطلوب *</label>
+          <input name="count_needed" type="number" min="1" max="200" value="1" required>
+        </div>
+        <div>
+          <label class="lbl">المسمى الوظيفي</label>
+          <input name="job_title" maxlength="100" placeholder="حارس أمن">
+        </div>
+        <div>
+          <label class="lbl">المهلة</label>
+          <input name="deadline" type="date">
+        </div>
+        <div>
+          <label class="lbl">الراتب (للموظف)</label>
+          <input name="card_salary" maxlength="300">
+        </div>
+        <div>
+          <label class="lbl">الدوام</label>
+          <input name="card_hours" maxlength="300" placeholder="مثال: ليلي 12 ساعة">
+        </div>
+        <div>
+          <label class="lbl">الإجازات</label>
+          <input name="card_days_off" maxlength="200" placeholder="مثال: يوم في الأسبوع">
+        </div>
+        <div>
+          <label class="lbl">وصف المكان</label>
+          <input name="card_location" maxlength="300" placeholder="مثال: حي العليا، قرب طريق الملك فهد">
+        </div>
+        <div class="span2">
+          <label class="lbl">ملاحظات الموقع</label>
+          <input name="card_notes" maxlength="500">
+        </div>
+        <div class="span2">
+          <label class="lbl">المقابِلون (لحجز المقابلات آلياً)</label>
+          <select name="interviewers" multiple size="3">
+            <% users.forEach(function (u) { %><option value="<%= u.username %>"><%= u.full_name || u.username %></option><% }); %>
+          </select>
+          <div class="hint">فارغ = المقابِلون الافتراضيون من إعدادات الوحدة.</div>
+        </div>
+        <div class="span4">
+          <div class="hint">بطاقة الموقع (الراتب، الدوام، الإجازات، المكان) هي المصدر الوحيد الذي يجيب منه الوكيل عن أسئلة المتقدم — وما ليس فيها يُحوَّل لموظف.</div>
+        </div>
+        <div class="span4">
+          <button class="btn" type="submit"><span class="material-symbols-outlined" style="font-size:18px;">playlist_add</span> إنشاء الحملة وبناء القائمة</button>
+        </div>
+      </form>
+    </div>
+    <% } %>
+
+    <% if (enabled || campaigns.length) { %>
+    <div class="card">
+      <h2 style="font-weight:700;color:#001736;font-size:16px;margin-bottom:1rem;">الحملات</h2>
+      <% if (!campaigns.length) { %>
+      <p class="hint">لا حملات بعد.</p>
+      <% } else { %>
+      <div style="overflow-x:auto;">
+        <table class="t">
+          <thead><tr><th>الموقع</th><th>المصدر</th><th>المدينة</th><th>الحالة</th><th>المطلوب / تعيّن</th><th>في القائمة</th><th>أُرسل</th><th>مهتم</th><th>ينتظر موظفاً</th><th>أُنشئت</th></tr></thead>
+          <tbody>
+          <% campaigns.forEach(function (c) { %>
+            <tr>
+              <td><a href="/admin/campaigns/<%= c.id %>"><%= c.title %></a></td>
+              <td><%= c.source === 'artalsys' ? 'النظام الرئيسي' + (c.need_id ? ' #' + c.need_id : '') : 'يدوية' %></td>
+              <td><% if (c.city) { %><%= c.city %><% } else { %><span class="bad-line">تحتاج مدينة</span><% } %></td>
+              <td><span class="chip s-<%= c.status %>"><%= STATUS_LABELS[c.status] || c.status %></span></td>
+              <td><%= c.count_needed %> / <%= c.count_hired %></td>
+              <td><%= Number(c.pool) || 0 %></td>
+              <td><%= Number(c.sent) || 0 %></td>
+              <td><%= Number(c.interested) || 0 %></td>
+              <td><%- Number(c.review) ? '<b class="bad-line">' + Number(c.review) + '</b>' : '0' %></td>
+              <td><%= fmtDateTime(c.created_at) %></td>
+            </tr>
+          <% }); %>
+          </tbody>
+        </table>
+      </div>
+      <% } %>
+    </div>
+    <% } %>
+  </main>
+</div>
+</body>
+</html>

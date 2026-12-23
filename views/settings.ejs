@@ -805,6 +805,33 @@
       </p>
     </div>
 
+    <%# وحدة «وكيل التوظيف» — إعداداتها كلها في صفحتها؛ هنا سطر حالة ورابط فقط %>
+    <% if (typeof staffingCard !== 'undefined' && staffingCard) { const SC = staffingCard; %>
+    <div class="bg-white rounded-2xl p-7" id="staffing">
+      <h2 class="font-bold text-[#001736] text-base mb-1 flex items-center gap-2">
+        <span class="material-symbols-outlined text-lg">campaign</span>
+        وكيل التوظيف (وحدة منفصلة)
+      </h2>
+      <p class="text-xs text-[#43474f] mb-4 leading-relaxed">
+        استقبال ردود واتساب، وحملات سد النقص في المواقع، والربط مع النظام الرئيسي. كل إعداداتها في صفحتها، وكلها مطفأة حتى تشغّلها —
+        ولا تمس شيئاً من الإعدادات في هذه الصفحة.
+      </p>
+      <div class="text-xs leading-relaxed" style="line-height:2;">
+        <% if (!SC.ready) { %>
+        <div style="color:#b45309;">الوحدة غير جاهزة على هذا الخادم<%= SC.error ? ' — ' + SC.error : '' %>. بقية النظام يعمل.</div>
+        <% } else { %>
+        <div>استقبال الردود: <b style="color:<%= SC.inbound ? '#15803d' : '#43474f' %>;"><%= SC.inbound ? 'يعمل' : 'مطفأ' %></b>
+          · الحملات: <b style="color:<%= SC.campaigns ? '#15803d' : '#43474f' %>;"><%= SC.campaigns ? 'تعمل' : 'مطفأة' %></b>
+          · الربط مع النظام الرئيسي: <b style="color:<%= SC.link ? '#15803d' : '#43474f' %>;"><%= SC.link ? 'يعمل' : 'مطفأ' %></b></div>
+        <% } %>
+      </div>
+      <a href="/admin/campaigns/settings" class="inline-flex items-center gap-2 mt-4 bg-[#001736] text-white text-sm font-bold px-5 py-2.5 rounded-xl hover:bg-[#002b5b] transition-colors">
+        <span class="material-symbols-outlined text-base">settings</span>
+        إعدادات وكيل التوظيف
+      </a>
+    </div>
+    <% } %>
+
     <!-- Change Password -->
     <div class="bg-white rounded-2xl p-7">
       <h2 class="font-bold text-[#001736] text-base mb-1 flex items-center gap-2">

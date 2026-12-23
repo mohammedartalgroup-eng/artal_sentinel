@@ -17,6 +17,12 @@ const openwa         = require('../utils/openwa');     // مزوّد واتسا�
 const crypto         = require('crypto');
 const docAccess      = require('../utils/docAccess');   // تدقيق الاطّلاع والتحميل
 
+// وحدة «وكيل التوظيف» (modules/staffing) — تحميل كسول معزول: تعطّلها لا يكسر لوحة التحكم
+function staffingMod() {
+  try { return require('../modules/staffing'); }
+  catch (e) { console.error('[Staffing] تعذّر التحميل:', e.message); return null; }
+}
+
 // ─── Rate Limiter — تسجيل الدخول فقط ─────────────────────────────────────────
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,   // 15 دقيقة minutes 
@@ -192,6 +198,9 @@ router.use((req, res, next) => {
   res.locals.fmtDateTime = (d) => d ? `${res.locals.fmtDate(d)} ${res.locals.fmtTime(d)}` : '—';
   next();
 });
+
+// وحدة «وكيل التوظيف»: /admin/campaigns وإعداداتها، ورابط القائمة الجانبية حين تُفعَّل
+staffingMod()?.mountAdmin(router);
 
 // إدارة المستخدمين — للمديرين فقط
 router.use('/users', requireManager, usersRouter);
@@ -857,8 +866,11 @@ router.get('/applicants/:id', async (req, res) => {
       activeInterview = null;
     }
 
+    // محادثة واتساب (وحدة وكيل التوظيف) — تعطّلها يُخفي البطاقة فقط
+    const waThread = (await staffingMod()?.applicantThread(applicant.phone)) || [];
+
     res.render('applicant-detail', {
-      applicant, notes, activity, priorApps, accessLog,
+      applicant, notes, activity, priorApps, accessLog, waThread,
       emailState: emailCheck(applicant.email),
       STATUS_META, NOTE_TYPES, adminUser: req.session.adminUser,
       interviewsEnabled, googleConnected, activeInterview, waUrl, delivery, notifyChannels, jobTitleGuess,
@@ -1584,7 +1596,12 @@ router.get('/settings', requireManager, async (req, res) => {
     }
     const savedTpls = await tplStore.list();
 
+    // سطر حالة وحدة «وكيل التوظيف» ورابط صفحتها — إعداداتها كلها هناك لا هنا
+    const staffingCard = await staffingMod()?.settingsCard() || null;
+    for (const k of (staffingMod()?.PRIVATE_SETTINGS || [])) delete settings[k];
+
     res.render('settings', {
+      staffingCard,
       settings, success: req.query.saved, adminUser: req.session.adminUser,
       googleMsg: req.query.google || '',
       googleConn: {

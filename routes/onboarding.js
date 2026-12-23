@@ -2637,7 +2637,37 @@ async function inviteStubToRegister(applicant, entry, req) {
   }
 }
 
+// ─── لوحدة وكيل التوظيف (modules/staffing/docs.js) ──────────────────────────
+//  إضافتان لا تغيّران شيئاً مما فوقهما — تستعملان الأدوات نفسها:
+//  مرشح نجح في مقابلة حملة تُفتح له رحلة المرفقات الأساسية (الهوية والآيبان) ويصله
+//  الرابط، فحين تضغط العمليات «طلب إضافة» يجد hireRequest مرفقاته مكتملة فيُنشأ فوراً.
+async function campaignGateLink(applicantId, label = 'المرفقات الأساسية — نجح في مقابلة حملة توظيف') {
+  if (!featureOn()) return { ok: false, status: 'skipped', reason: 'ميزة الاستكمال غير مفعّلة' };
+  const applicant = await db.get('SELECT id, full_name, phone, id_number, region, city, landing_page FROM applicants WHERE id = ?', [applicantId]);
+  if (!applicant) return { ok: false, status: 'skipped', reason: 'المتقدم غير موجود' };
+  const sysReq = systemReq(null);
+  const { token, sessionId } = await ensureSession(sysReq, applicant, { required: GATE_REQUIRED });
+  const link = publicLink(sysReq, token);
+  const r = await deliverOnboardingLink(applicant, link, label);
+  return { ok: r.status === 'sent', status: r.status, reason: r.reason || '', sessionId, link };
+}
+
+/** هل اكتملت المرفقات الأساسية لآخر رحلة للمتقدم، وهويتها تطابق رقم هويته؟ قراءة فقط */
+async function gateReadiness(applicantId) {
+  const applicant = await db.get('SELECT id, id_number FROM applicants WHERE id = ?', [applicantId]);
+  if (!applicant) return null;
+  const session = await db.get('SELECT * FROM onboarding_sessions WHERE applicant_id = ? ORDER BY id DESC LIMIT 1', [applicantId]);
+  if (!session) return { complete: false, idMatches: false, missing: GATE_DOCS.map(t => rules.DOC_TYPES[t].label), sessionId: null, fulfilled: false };
+  const { byType, fieldsByType } = await loadDocs(session.id);
+  const st = gateState({ ...session, gate_national_id: applicant.id_number }, byType, fieldsByType);
+  return {
+    complete: st.complete, idMatches: st.idMatches, missing: st.missing, sessionId: session.id,
+    fulfilled: session.gate_status === 'fulfilled', employeeId: session.gate_employee_id || null,
+  };
+}
+
 module.exports = {
   publicRouter, adminRouter, featureOn, quickHire, localPhone, remindQuickAdds, startQuickAddReminders,
   hireRequest, cancelHireRequest, isStubApplicant, GATE_DOCS, notifyHireGroup, hireGroupText,
+  campaignGateLink, gateReadiness,
 };

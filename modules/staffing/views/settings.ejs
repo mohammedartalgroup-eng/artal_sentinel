@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>إعدادات وكيل التوظيف — أرتال Sentinel</title>
+  <link rel="icon" type="image/png" href="/images/icon.png">
+  <link rel="stylesheet" href="/css/tailwind.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&display=swap"></noscript>
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"></noscript>
+  <style>
+    body { font-family: 'Inter', sans-serif; background: #f2f4f6; }
+    h1,h2,h3 { font-family: 'Manrope', sans-serif; }
+    .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+    input[type=text], input[type=number], select, textarea { background:white; border:1px solid #e0e3e5; border-radius:.75rem;
+      padding:.5rem .75rem; font-size:.875rem; width:100%; outline:none; font-family:inherit; }
+    textarea { min-height:5.5rem; line-height:1.7; }
+    input:focus, select:focus, textarea:focus { border-color:#7594ca; }
+    .card { background:#fff; border-radius:1rem; padding:1.5rem; scroll-margin-top:6rem; }
+    .h2 { font-weight:700; color:#001736; font-size:16px; margin-bottom:.25rem; display:flex; align-items:center; gap:.5rem; }
+    .sub { font-size:12.5px; color:#43474f; line-height:1.8; margin-bottom:1rem; }
+    .lbl { display:block; font-size:12px; color:#43474f; font-weight:600; margin-bottom:4px; }
+    .hint { font-size:11.5px; color:#7594ca; margin-top:3px; line-height:1.7; }
+    .grid3 { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:1rem; }
+    @media (max-width: 900px) { .grid3 { grid-template-columns:1fr; } }
+    .sw { display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; padding:.85rem 1rem; background:#f8f9fb; border-radius:.75rem; margin-bottom:.6rem; }
+    .sw .t { font-size:13.5px; font-weight:700; color:#001736; }
+    .sw .d { font-size:12px; color:#43474f; margin-top:2px; line-height:1.7; }
+    .sw input[type=checkbox] { width:22px; height:22px; accent-color:#001736; flex:none; margin-top:2px; cursor:pointer; }
+    .btn { display:inline-flex; align-items:center; gap:6px; border:0; border-radius:12px; padding:10px 18px;
+           font-size:14px; font-weight:700; cursor:pointer; font-family:inherit; background:#001736; color:#fff; }
+    .btn:hover { background:#002b5b }
+    .btn.o { background:#fff; color:#001736; border:1px solid #001736; padding:7px 13px; font-size:12.5px; }
+    .ok { color:#15803d } .bad { color:#b45309 } .muted { color:#43474f }
+    .warn { background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:.75rem; padding:.75rem 1rem; font-size:13px; }
+    .saved { background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46; border-radius:.75rem; padding:.75rem 1rem; font-size:13px; }
+    table.t { width:100%; border-collapse:collapse; font-size:12.5px; }
+    table.t th { background:#f8f9fb; color:#43474f; font-weight:600; text-align:right; padding:.5rem .6rem; white-space:nowrap; }
+    table.t td { padding:.5rem .6rem; border-top:1px solid #f2f4f6; vertical-align:top; }
+    .ltr { direction:ltr; unicode-bidi:isolate; }
+    .toc a { font-size:12.5px; color:#002b5b; font-weight:600; margin-left:.9rem; white-space:nowrap; }
+  </style>
+</head>
+<body class="text-[#191c1e]">
+<%- include('../../../views/partials/sidebar', { currentPage: 'campaigns' }) %>
+<%
+  const IV = inboundView || {};
+  const CV = campaignsView || {};
+  const LV = linkView || {};
+  const when = typeof fmtDateTime === 'function' ? fmtDateTime : (d) => String(d);
+  const on = (k) => s[k] === 'true';
+  const chk = (k) => on(k) ? 'checked' : '';
+  const chSel = s.wa_campaign_provider === 'chatwoot' && s.wa_campaign_inbox_id ? 'chatwoot:' + s.wa_campaign_inbox_id : (s.wa_campaign_provider || '');
+  const ivSet = String(s.campaign_interviewers || '').split(',').filter(Boolean);
+  const ivCount = (ch, dir) => { const r = (IV.day || []).find(x => x.channel === ch && x.direction === dir); return r ? r.c : 0; };
+  const ivLast = (ch) => { const r = (IV.lastIn || []).find(x => x.channel === ch); return r && r.at ? when(r.at) : '—'; };
+  const SESSION_EVT = { 'session.restriction': 'تقييد من واتساب', 'session.disconnected': 'انفصال', 'session.status': 'تغيّر الحالة' };
+  const SECTION_NAMES = { switches: 'المفاتيح الرئيسية', channel: 'قناة الحملات', automation: 'الأتمتة', ai: 'الذكاء الاصطناعي', group: 'جروب الإدارة', texts: 'نصوص الرسائل' };
+%>
+<div class="lg:mr-64 min-h-screen pt-14 lg:pt-0">
+  <header class="bg-white border-b border-[#eceef0] px-4 lg:px-8 py-4 lg:py-5 sticky top-14 lg:top-0 z-30">
+    <div class="hint" style="margin:0;"><a href="/admin/campaigns">حملات التوظيف</a> ←</div>
+    <h1 class="text-xl font-bold text-[#001736]">إعدادات وكيل التوظيف</h1>
+    <p class="text-xs text-[#43474f] mt-0.5">وحدة منفصلة: كل ما يخصها هنا، وكلها مطفأة حتى تشغّلها. لا تمس «مزوّد الإرسال» ولا قوالب الإشعارات ولا أي إعداد آخر في النظام.</p>
+    <div class="toc" style="margin-top:.5rem;">
+      <a href="#switches">المفاتيح</a><a href="#channel">القناة</a><a href="#automation">الأتمتة</a><a href="#ai">الذكاء الاصطناعي</a>
+      <a href="#group">الجروب</a><a href="#texts">النصوص</a><a href="#inbound">الردود الواردة</a><a href="#geo">الأحياء</a><a href="#link">النظام الرئيسي</a>
+    </div>
+  </header>
+
+  <main class="p-4 lg:p-8 space-y-5" style="max-width:980px;">
+    <% if (saved) { %><div class="saved">حُفظ ✓</div><% } %>
+    <% if (error) { %><div class="warn"><%= error %></div><% } %>
+    <% if (!CV.ready) { %><div class="warn">الوحدة غير جاهزة على هذا الخادم<%= CV.error ? ' — ' + CV.error : '' %>. بقية النظام يعمل.</div><% } %>
+
+    <!-- ═══ المفاتيح الرئيسية ═══ -->
+    <div class="card" id="switches">
+      <div class="h2"><span class="material-symbols-outlined">toggle_on</span> المفاتيح الرئيسية</div>
+      <p class="sub">ثلاثة مفاتيح مستقلة. إطفاء أي منها يوقف عمله فوراً دون حذف أي بيانات، ولا يتأثر أي جزء آخر من الموقع.</p>
+      <form method="POST" action="/admin/campaigns/settings">
+        <input type="hidden" name="form_section" value="switches">
+        <label class="sw"><div><div class="t">استقبال ردود واتساب</div>
+          <div class="d">يحفظ ما يكتبه المتقدمون لأرقامنا ويعرضه في ملف كل متقدم. قراءة فقط — لا يرسل شيئاً. يحتاج تسجيل الـ webhook (قسم «الردود الواردة»).</div></div>
+          <input type="checkbox" name="wa_inbound_enabled" value="true" <%= chk('wa_inbound_enabled') %>></label>
+        <label class="sw"><div><div class="t">حملات التوظيف (الإرسال)</div>
+          <div class="d">يسمح بإنشاء الحملات واعتمادها والإرسال للمتقدمين. مطفأ = لا رسالة حملة ولا رد آلي، ويختفي رابط الحملات من القائمة.</div></div>
+          <input type="checkbox" name="wa_campaigns_enabled" value="true" <%= chk('wa_campaigns_enabled') %>></label>
+        <label class="sw"><div><div class="t">الربط مع النظام الرئيسي</div>
+          <div class="d">يستقبل طلبات «بدء البحث» من صفحة نقص الورديات (تصل مسودات بانتظار اعتمادك)، ويبلّغه بالتقدم: موجة، مقابلة، مرشح جاهز، تعيين، اكتمال.</div></div>
+          <input type="checkbox" name="staffing_link_enabled" value="true" <%= chk('staffing_link_enabled') %>></label>
+        <button class="btn" type="submit"><span class="material-symbols-outlined" style="font-size:18px;">save</span> حفظ المفاتيح</button>
+      </form>
+    </div>
+
+    <!-- ═══ قناة الحملات ═══ -->
+    <div class="card" id="channel">
+      <div class="h2"><span class="material-symbols-outlined">forum</span> قناة الحملات</div>
+      <p class="sub">
+        مستقلة عن «مزوّد الإرسال» للإشعارات — تغيير أحدهما لا يمس الآخر. الرسالة الأولى عبر Chatwoot بقالب «التحقق من الجاهزية» المعتمد،
+        وعبر OpenWA بنص من قسم «النصوص». والرد داخل المحادثة يخرج من الرقم الذي ردّ عليه المتقدم.
+      </p>
+      <form method="POST" action="/admin/campaigns/settings">
+        <input type="hidden" name="form_section" value="channel">
+        <div class="grid3">
+          <div style="grid-column:span 2;">
+            <label class="lbl">القناة</label>
+            <select name="campaign_channel">
+              <option value="" <%= chSel === '' ? 'selected' : '' %>>نفس قناة الإشعارات الحالية</option>
+              <option value="openwa" <%= chSel === 'openwa' ? 'selected' : '' %>>OpenWA (رقم واتساب ويب)</option>
+              <option value="chatwoot" <%= chSel === 'chatwoot' ? 'selected' : '' %>>Chatwoot — الصندوق الافتراضي</option>
+              <% (waInboxes || []).forEach(function (b) { %>
+              <option value="chatwoot:<%= b.id %>" <%= chSel === 'chatwoot:' + b.id ? 'selected' : '' %>>Chatwoot — <%= b.name %> (<%= b.phone %>)</option>
+              <% }); %>
+            </select>
+          </div>
+          <div>
+            <label class="lbl">جلسة OpenWA مخصصة للحملات</label>
+            <input type="text" name="wa_campaign_session" value="<%= s.wa_campaign_session || '' %>" class="ltr" placeholder="فارغ = أرقام المتقدمين">
+          </div>
+        </div>
+        <p class="hint">الجلسة المخصصة: يرسل الوكيل منها وحدها ولا ينتقل لرقم التوظيف أبداً — فلو حُظرت لا تتأثر الإشعارات. إن انفصلت تتوقف الحملات مؤقتاً.</p>
+        <div class="grid3" style="margin-top:1rem;">
+          <div><label class="lbl">سقف الرسائل الجماعية كل 24 ساعة</label><input type="number" name="campaign_daily_cap" min="1" max="1000" value="<%= s.campaign_daily_cap %>"></div>
+          <div><label class="lbl">الإرسال من</label><input type="text" name="campaign_send_from" value="<%= s.campaign_send_from %>" class="ltr" pattern="[0-2][0-9]:[0-5][0-9]"></div>
+          <div><label class="lbl">إلى (بتوقيت الرياض)</label><input type="text" name="campaign_send_to" value="<%= s.campaign_send_to %>" class="ltr" pattern="[0-2][0-9]:[0-5][0-9]"></div>
+        </div>
+        <p class="hint">رسالة جماعية واحدة كل 20 ثانية على الأكثر (أولى أو تذكير)، ضمن السقف والساعات. الرد على متقدم كتب لنا للتو لا ينتظر.</p>
+        <div style="margin-top:1rem;"><button class="btn" type="submit"><span class="material-symbols-outlined" style="font-size:18px;">save</span> حفظ القناة</button></div>
+      </form>
+      <% if (CV.channel) { const ch = CV.channel; %>
+      <div class="hint" style="margin-top:1rem;font-size:12.5px;">
+        <span class="<%= ch.ready ? 'ok' : 'bad' %>">الحالة الآن: <%= ch.provider === 'openwa' ? 'OpenWA' + (ch.session ? ' — جلسة ' + ch.session.slice(0, 8) : ' — أرقام المتقدمين') : 'Chatwoot (صندوق ' + (ch.inbox || '—') + ') · القالب: ' + (ch.tplName || '—') %>
+        <%= ch.ready ? '✓' : '— ' + ch.reason %></span>
+      </div>
+      <% } %>
+    </div>
+
+    <!-- ═══ الأتمتة ═══ -->
+    <div class="card" id="automation">
+      <div class="h2"><span class="material-symbols-outlined">smart_toy</span> الأتمتة</div>
+      <p class="sub">كل خطوة بمفتاحها، وكلها تعمل فقط والحملات مفعّلة. المطفأ منها يتركه الوكيل للموظف كما في الحملة اليدوية.</p>
+      <form method="POST" action="/admin/campaigns/settings">
+        <input type="hidden" name="form_section" value="automation">
+        <label class="sw"><div><div class="t">الموجات التلقائية</div>
+          <div class="d">للحملات التي أطلقتَ موجتها الأولى بنفسك فقط: إن لم يكتمل العدد بعد مهلة الانتظار تُرسل موجة تالية (ثلاثة أضعاف الناقص، حتى 30). وإن نفد المرشحون تُعلَّم «متعثرة» ويُبلَّغ النظام الرئيسي.</div></div>
+          <input type="checkbox" name="campaign_auto_waves" value="true" <%= chk('campaign_auto_waves') %>></label>
+        <label class="sw"><div><div class="t">تذكير من لم يرد (مرة واحدة)</div>
+          <div class="d">بعد مهلة الرد يُرسل تذكير واحد، ثم يُعلَّم «لم يرد». Chatwoot: بالقالب نفسه. OpenWA: بنص «التذكير».</div></div>
+          <input type="checkbox" name="campaign_reminders" value="true" <%= chk('campaign_reminders') %>></label>
+        <label class="sw"><div><div class="t">عرض المواعيد وحجز المقابلة</div>
+          <div class="d">المهتم تصله 3 مواعيد من تقويم المقابِلين، ويحجز برقم الموعد. تُنشأ مقابلة Meet عادية في صفحة المقابلات ويصله إشعارها المعتاد.
+            <span class="<%= bookingState.ok ? 'ok' : 'bad' %>"><%= bookingState.ok ? 'جاهز ✓' : 'غير متاح الآن: ' + bookingState.reason %></span></div></div>
+          <input type="checkbox" name="campaign_booking" value="true" <%= chk('campaign_booking') %>></label>
+        <label class="sw"><div><div class="t">رابط المرفقات بعد النجاح</div>
+          <div class="d">حين يسجّل الموظف «نجح» يصل المرشح رابط رفع الهوية والآيبان، وحين تكتمل يُبلَّغ النظام الرئيسي «جاهز» فتضغط العمليات «طلب إضافة» كالمعتاد.</div></div>
+          <input type="checkbox" name="campaign_docs_on_pass" value="true" <%= chk('campaign_docs_on_pass') %>></label>
+        <label class="sw"><div><div class="t">ردود قصيرة معتمدة</div>
+          <div class="d">شكر لمن اعتذر، وتأكيد إيقاف الرسائل، و«سيتواصل معك موظف» عند التحويل، وتأكيد الحجز.</div></div>
+          <input type="checkbox" name="campaign_replies" value="true" <%= chk('campaign_replies') %>></label>
+        <label class="sw"><div><div class="t">رسالة «اكتمل العدد»</div>
+          <div class="d">حين تُغلق الحملة يصل من كان مهتماً ولم يكمل رسالة مهذبة بأن طلبه محفوظ.</div></div>
+          <input type="checkbox" name="campaign_close_msg" value="true" <%= chk('campaign_close_msg') %>></label>
+        <label class="sw"><div><div class="t">توقّف الوكيل حين يكتب موظف بيده</div>
+          <div class="d">رسالة من رقمنا ليست من إرسال النظام = موظف تولّى المحادثة، فيُحوَّل المرشح إلى «يحتاج موظفاً» ولا يرد عليه الوكيل.</div></div>
+          <input type="checkbox" name="campaign_handoff_detect" value="true" <%= chk('campaign_handoff_detect') %>></label>
+        <div class="grid3" style="margin-top:.6rem;">
+          <div><label class="lbl">الانتظار قبل الموجة التالية (ساعات)</label><input type="number" name="campaign_wave_wait_h" min="1" max="168" value="<%= s.campaign_wave_wait_h %>"><div class="hint">نصفها إن بقي على المهلة أقل من 5 أيام.</div></div>
+          <div><label class="lbl">مهلة الرد قبل التذكير (ساعات)</label><input type="number" name="campaign_no_reply_h" min="1" max="168" value="<%= s.campaign_no_reply_h %>"><div class="hint">بلا تذكير: «لم يرد» بعد ضعفها.</div></div>
+          <div>
+            <label class="lbl">المقابِلون الافتراضيون</label>
+            <select name="campaign_interviewers" multiple size="3">
+              <% users.forEach(function (u) { %><option value="<%= u.username %>" <%= ivSet.includes(u.username) ? 'selected' : '' %>><%= u.full_name || u.username %></option><% }); %>
+            </select>
+            <div class="hint">لكل حملة أن تحدد مقابِليها.</div>
+          </div>
+        </div>
+        <div style="margin-top:1rem;"><button class="btn" type="submit"><span class="material-symbols-outlined" style="font-size:18px;">save</span> حفظ الأتمتة</button></div>
+      </form>
+    </div>
+
+    <!-- ═══ الذكاء الاصطناعي ═══ -->
+    <div class="card" id="ai">
+      <div class="h2"><span class="material-symbols-outlined">psychology</span> فهم النص الحر (الذكاء الاصطناعي)</div>
+      <p class="sub">
+        يُستدعى فقط حين لا تفهم القواعد الثابتة الرد (الأزرار، 1/2، نعم/لا). يصنّف ولا يكتب: يختار نية من قائمة مغلقة، والوكيل يرد بنص معتمد —
+        ويجيب عن الراتب والدوام والإجازات والمكان من «بطاقة الموقع» وحدها. لا يرى الاسم ولا الهوية ولا الجوال. ما يشك فيه يُحوَّل لموظف.
+      </p>
+      <form method="POST" action="/admin/campaigns/settings">
+        <input type="hidden" name="form_section" value="ai">
+        <label class="sw"><div><div class="t">تشغيل فهم النص الحر</div>
+          <div class="d">النموذج: <span class="<%= ai.configured ? 'ok' : 'bad' %>"><%= ai.configured ? ai.provider + ' — ' + ai.model + ' ✓ (نفس مفتاح قراءة المستندات)' : 'لا مفتاح مضبوط (AI_API_KEY أو GEMINI_API_KEY)' %></span></div></div>
+          <input type="checkbox" name="campaign_ai_enabled" value="true" <%= chk('campaign_ai_enabled') %>></label>
+        <div class="grid3">
+          <div><label class="lbl">أقل ثقة يُعمل بها</label><input type="number" step="0.05" min="0.5" max="0.95" name="campaign_ai_min_conf" value="<%= s.campaign_ai_min_conf %>"></div>
+          <div><label class="lbl">سقف النداءات كل 24 ساعة</label><input type="number" min="1" max="10000" name="campaign_ai_daily_cap" value="<%= s.campaign_ai_daily_cap %>"></div>
+        </div>
+        <div style="margin-top:1rem;"><button class="btn" type="submit"><span class="material-symbols-outlined" style="font-size:18px;">save</span> حفظ</button></div>
+      </form>
+    </div>
+
+    <!-- ═══ جروب الإدارة ═══ -->
+    <div class="card" id="group">
+      <div class="h2"><span class="material-symbols-outlined">groups</span> جروب الإدارة (OpenWA)</div>
+      <p class="sub">ملخص يومي للحملات، وإنذار حين تتوقف حملة تلقائياً (انفصال الرقم، قالب ناقص) أو تتعثر.</p>
+      <form method="POST" action="/admin/campaigns/settings">
+        <input type="hidden" name="form_section" value="group">
+        <div class="grid3">
+          <div style="grid-column:span 2;"><label class="lbl">معرّف الجروب</label><input type="text" name="campaign_group_chat" value="<%= s.campaign_group_chat || '' %>" class="ltr" placeholder="120363…@g.us"></div>
+          <div><label class="lbl">وقت الملخص اليومي</label><input type="text" name="campaign_digest_at" value="<%= s.campaign_digest_at %>" class="ltr" pattern="[0-2][0-9]:[0-5][0-9]"></div>
+        </div>
+        <label class="sw" style="margin-top:.8rem;"><div><div class="t">الملخص اليومي</div><div class="d">الحملات القائمة، والمهتمون، ومقابلات الغد، وما ينتظر موظفاً.</div></div>
+          <input type="checkbox" name="campaign_digest_enabled" value="true" <%= chk('campaign_digest_enabled') %>></label>
+        <label class="sw"><div><div class="t">الإنذارات</div><div class="d">توقف تلقائي أو تعثر حملة.</div></div>
+          <input type="checkbox" name="campaign_alerts_enabled" value="true" <%= chk('campaign_alerts_enabled') %>></label>
+        <div style="display:flex;gap:.6rem;flex-wrap:wrap;">
+          <button class="btn" type="submit"><span class="material-symbols-outlined" style="font-size:18px;">save</span> حفظ</button>
+          <button class="btn o" type="button" onclick="previewDigest(this)">معاينة الملخص (لا يُرسل)</button>
+        </div>
+        <pre id="digest" style="display:none;white-space:pre-wrap;font-family:inherit;font-size:12.5px;background:#f8f9fb;border-radius:.75rem;padding:.8rem;margin-top:.8rem;"></pre>
+      </form>
+    </div>
+
+    <!-- ═══ النصوص ═══ -->
+    <div class="card" id="texts">
+      <div class="h2"><span class="material-symbols-outlined">edit_note</span> نصوص الرسائل</div>
+      <p class="sub">
+        كل ما يرسله الوكيل من هنا. المتغيرات: <span class="ltr">{name}</span> الاسم الأول · <span class="ltr">{company}</span> · <span class="ltr">{city}</span> ·
+        <span class="ltr">{job}</span> · <span class="ltr">{site}</span> · <span class="ltr">{slots}</span> قائمة المواعيد · <span class="ltr">{answer}</span> الجواب من بطاقة الموقع.
+        اترك النص كما هو ليتبع الافتراضي.
+      </p>
+      <form method="POST" action="/admin/campaigns/settings">
+        <input type="hidden" name="form_section" value="texts">
+        <% Object.keys(TEXTS).forEach(function (k) { %>
+        <div style="margin-bottom:.9rem;">
+          <label class="lbl"><%= TEXT_LABELS[k] %></label>
+          <textarea name="campaign_txt_<%= k %>" maxlength="1000"><%= s['campaign_txt_' + k] || TEXTS[k] %></textarea>
+        </div>
+        <% }); %>
+        <button class="btn" type="submit"><span class="material-symbols-outlined" style="font-size:18px;">save</span> حفظ النصوص</button>
+      </form>
+    </div>
+
+    <!-- ═══ الردود الواردة ═══ -->
+    <div class="card" id="inbound">
+      <div class="h2"><span class="material-symbols-outlined">move_to_inbox</span> الردود الواردة (webhooks)</div>
+      <p class="sub">سجّل الـ webhook لدى كل مزوّد مرة واحدة، ثم شغّل «استقبال ردود واتساب» من المفاتيح. التسجيل لا يرسل رسالة لأحد.</p>
+      <% if (IV.ready) { const owHooks = IV.registered && IV.registered.openwa; %>
+      <div style="overflow-x:auto;">
+        <table class="t">
+          <thead><tr><th>القناة</th><th>التسجيل</th><th>آخر 24 ساعة</th><th>آخر رد وارد</th><th></th></tr></thead>
+          <tbody>
+            <tr>
+              <td style="font-weight:600;color:#001736;">OpenWA</td>
+              <td>
+                <% if (!IV.secrets.openwa || !owHooks) { %><span class="bad">غير مسجّل</span><% } else { %>
+                  <% owHooks.forEach(function (h) { %><div><span class="ltr"><%= String(h.session).slice(0, 8) %></span> — <%= h.ok ? 'مسجّل ✓' : ('فشل: ' + h.error) %></div><% }); %>
+                  <div class="hint"><%= IV.registered.openwaAt ? when(IV.registered.openwaAt) : '' %></div>
+                <% } %>
+              </td>
+              <td>وارد <%= ivCount('openwa', 'in') %> · صادر <%= ivCount('openwa', 'out') %></td>
+              <td><%= ivLast('openwa') %></td>
+              <td><button type="button" class="btn o" onclick="registerInbound('openwa', this)">تسجيل الـ webhook</button></td>
+            </tr>
+            <tr>
+              <td style="font-weight:600;color:#001736;">Chatwoot</td>
+              <td>
+                <% if (!IV.secrets.chatwoot || !IV.registered.chatwoot) { %><span class="bad">غير مسجّل</span><% } else { %>
+                  مسجّل ✓ <span class="hint">#<%= IV.registered.chatwoot %> <%= IV.registered.chatwootAt ? '— ' + when(IV.registered.chatwootAt) : '' %></span>
+                <% } %>
+              </td>
+              <td>وارد <%= ivCount('chatwoot', 'in') %> · صادر <%= ivCount('chatwoot', 'out') %></td>
+              <td><%= ivLast('chatwoot') %></td>
+              <td><button type="button" class="btn o" onclick="registerInbound('chatwoot', this)">تسجيل الـ webhook</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <% if (IV.sessionEvents && IV.sessionEvents.length) { %>
+      <div style="font-size:13px;font-weight:700;color:#001736;margin-top:1rem;">آخر أحداث الجلسات</div>
+      <% IV.sessionEvents.forEach(function (e) { %>
+      <div class="muted" style="font-size:12px;padding:.2rem 0;">
+        <b style="color:<%= e.event === 'session.restriction' ? '#b91c1c' : '#001736' %>;"><%= SESSION_EVT[e.event] || e.event %></b>
+        — <span class="ltr"><%= String(e.session_ref || '').slice(0, 8) %></span> <%= e.body ? '— ' + e.body : '' %> · <%= when(e.created_at) %>
+      </div>
+      <% }); %>
+      <% } %>
+      <p class="hint" style="margin-top:1rem;">
+        OpenWA: <span class="ltr"><%= IV.urls.openwa %></span><br>Chatwoot: <span class="ltr"><%= IV.urls.chatwoot %></span><br>
+        كل طلب يجب أن يكون موقّعاً بسرّ القناة، وإلا يُرفض. رسائل الأرقام التي ليست لمتقدمين تُحذف بعد 30 يوماً.
+      </p>
+      <% } else { %>
+      <p class="bad" style="font-size:13px;">غير جاهزة<%= IV.error ? ' — ' + IV.error : '' %>.</p>
+      <% } %>
+    </div>
+
+    <!-- ═══ بيانات الأحياء ═══ -->
+    <div class="card" id="geo">
+      <div class="h2"><span class="material-symbols-outlined">map</span> بيانات الأحياء (لحساب القرب من الموقع)</div>
+      <% const G = CV.geo || {}; %>
+      <p class="sub">
+        <span class="<%= G.count ? 'ok' : 'bad' %>"><%= G.count ? G.count + ' حياً في ' + G.cities + ' مدينة' + (G.importedAt ? ' — ' + when(G.importedAt) : '') + ' ✓' : 'لم تُستورد بعد — المسافات ومدينة طلبات النظام الرئيسي غير معروفة حتى تُستورد' %></span>
+        · Google للأحياء غير الموجودة: <%= G.googleKey ? 'مفعّل' : 'غير مضبوط (GOOGLE_MAPS_API_KEY)' %>
+      </p>
+      <button type="button" class="btn o" onclick="importGeo(this)">استيراد بيانات الأحياء</button>
+      <p class="hint" style="margin-top:.6rem;">
+        تُنزَّل مرة إلى خادمنا من بيانات العنوان الوطني المفتوحة (<a href="<%= G.source || '#' %>" target="_blank" style="text-decoration:underline;">المصدر</a>، ترخيص GPL-2.0)،
+        ويُحسب مركز كل حي من حدوده. لا تُنشر، والاستيراد لا يرسل أي رسالة.
+      </p>
+    </div>
+
+    <!-- ═══ النظام الرئيسي ═══ -->
+    <div class="card" id="link">
+      <div class="h2"><span class="material-symbols-outlined">hub</span> الربط مع النظام الرئيسي</div>
+      <div class="sub" style="line-height:2;">
+        <div>الحالة: <b class="<%= LV.enabled ? 'ok' : 'muted' %>"><%= LV.enabled ? 'مفعّل' : 'مطفأ (من المفاتيح أعلاه)' %></b></div>
+        <div>سرّ الاستقبال (STAFFING_HOOK_SECRET أو HOOK_API_SECRET): <b class="<%= LV.secretSet ? 'ok' : 'bad' %>"><%= LV.secretSet ? 'مضبوط ✓' : 'غير مضبوط — تُرفض كل الطلبات' %></b></div>
+        <div>إرسال الأحداث (ARTALSYS_PUSH_SECRET): <b class="<%= LV.pushReady ? 'ok' : 'bad' %>"><%= LV.pushReady ? 'جاهز ✓' : 'غير مهيأ' %></b>
+          · بالانتظار <%= LV.pending || 0 %> · فشل نهائياً <%= LV.failed || 0 %><%= LV.lastSent ? ' · آخر وصول ' + when(LV.lastSent) : '' %></div>
+      </div>
+      <p class="hint">
+        يستقبل: <span class="ltr">POST /api/hooks/staffing-need</span> و <span class="ltr">/cancel</span> و <span class="ltr">GET /api/hooks/staffing-need/:need_id</span><br>
+        يرسل: <span class="ltr"><%= LV.eventsUrl || '' %></span>
+      </p>
+    </div>
+  </main>
+</div>
+<script>
+  function jpost(url, body) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body || {}) })
+      .then(r => r.json().then(d => ({ ok: r.ok, d })));
+  }
+  function busy(btn, label) { const old = btn.textContent; btn.disabled = true; btn.textContent = label; btn.style.opacity = '.6';
+    return () => { btn.disabled = false; btn.textContent = old; btn.style.opacity = '1'; }; }
+
+  function registerInbound(channel, btn) {
+    const name = channel === 'openwa' ? 'OpenWA' : 'Chatwoot';
+    if (!confirm('تسجيل webhook الردود الواردة في ' + name + '؟\nلا يرسل أي رسالة، والاستقبال يبقى بحسب المفتاح.')) return;
+    const undo = busy(btn, 'جارٍ التسجيل…');
+    jpost('/admin/campaigns/settings/register', { channel })
+      .then(({ ok, d }) => {
+        if (!ok) { alert('فشل التسجيل: ' + (d.error || 'خطأ غير معروف')); return; }
+        if (channel === 'openwa') alert('OpenWA\n' + (d.results || []).map(x => x.session.slice(0, 8) + ': ' + (x.ok ? 'تم ✓' : 'فشل — ' + x.error)).join('\n'));
+        else alert('Chatwoot: ' + (d.reused ? 'كان مسجّلاً، وحُفظ سرّه ✓' : 'تم التسجيل ✓'));
+        location.hash = 'inbound'; location.reload();
+      })
+      .catch(() => alert('تعذّر الاتصال بالخادم')).finally(undo);
+  }
+
+  function importGeo(btn) {
+    if (!confirm('تنزيل بيانات أحياء العنوان الوطني (حوالي 22 ميغابايت) وحساب مراكزها؟\nقد يستغرق دقيقة، ولا يرسل أي رسالة.')) return;
+    const undo = busy(btn, 'جارٍ الاستيراد…');
+    jpost('/admin/campaigns/geo/import')
+      .then(({ ok, d }) => {
+        if (!ok) { alert('فشل الاستيراد: ' + (d.error || 'خطأ غير معروف')); return; }
+        alert('تم ✓ — ' + d.count + ' حياً في ' + d.cities + ' مدينة');
+        location.hash = 'geo'; location.reload();
+      })
+      .catch(() => alert('تعذّر الاتصال بالخادم')).finally(undo);
+  }
+
+  function previewDigest(btn) {
+    const undo = busy(btn, 'جارٍ…');
+    jpost('/admin/campaigns/settings/digest-preview')
+      .then(({ ok, d }) => { const el = document.getElementById('digest'); el.style.display = 'block'; el.textContent = ok ? d.text : (d.error || 'تعذّر'); })
+      .catch(() => alert('تعذّر الاتصال بالخادم')).finally(undo);
+  }
+</script>
+</body>
+</html>

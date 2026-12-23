@@ -414,7 +414,45 @@ async function messageStatus({ conversationId, messageId, since }) {
   };
 }
 
+// ─── webhooks الحساب (الردود الواردة) ────────────────────────────────────────
+//  Chatwoot يوقّع كل webhook بسرّ يولّده هو عند الإنشاء ويعيده في الاستجابة
+//  (و في القائمة). لا يرسل شيئاً لأي متقدم — قراءة وإنشاء فقط.
+async function listWebhooks() {
+  const d = await cwfetch('/webhooks', { idempotent: true, op: 'webhooks list' });
+  const list = d?.payload?.webhooks || d?.payload || [];
+  return Array.isArray(list) ? list : [];
+}
+
+/** @returns {Promise<{id:number, secret:string}>} */
+async function createWebhook({ url, subscriptions, name = 'artal-sentinel inbound' }) {
+  const d = await cwfetch('/webhooks', {
+    method: 'POST', op: 'webhook create',
+    body: { webhook: { url, name, subscriptions } },
+  });
+  const w = d?.payload?.webhook || d?.payload || d;
+  if (!w?.id || !w?.secret) throw new ChatwootError('لم يُرجع Chatwoot رقم الـ webhook أو سرّه', 'HTTP');
+  return { id: w.id, secret: String(w.secret) };
+}
+
+// ─── نص حرّ داخل محادثة قائمة (لوحدة وكيل التوظيف) ───────────────────────────
+//  الاستثناء الوحيد لقاعدة «لا نص حر» في رأس الملف: ردٌّ على متقدم كتب لنا للتو،
+//  داخل نافذة الـ 24 ساعة التي يفتحها رده. المستدعي (modules/staffing/channel.js)
+//  يتحقق من النافذة قبل النداء، ولا محادثة مفتوحة = لا إرسال (لا تُنشأ محادثة بنص حر).
+async function sendText({ name, phone, content, inbox }) {
+  requireConfigured();
+  const inboxId = inbox || cfg().inbox;
+  const since = Date.now();
+  const { contactId } = await ensureContact({ name, phone, inbox: inboxId });
+  const conv = await findOpenConversation(contactId, inboxId);
+  if (!conv) throw new ChatwootError('لا محادثة مفتوحة مع هذا الرقم — لا يُرسل نص حر خارجها', 'NO_CONVERSATION');
+  const msg = await cwfetch(`/conversations/${conv}/messages`, {
+    method: 'POST', op: 'sendText', body: { content, message_type: 'outgoing' },
+  });
+  return { provider: 'chatwoot', conversationId: conv, messageId: msg?.id || null, since };
+}
+
 module.exports = {
   ChatwootError, isConfigured, status, inboxFor, toE164, ensureContact, sendTemplate, messageStatus,
   listWhatsAppInboxes, listTemplates, findTemplate, templateNames, templateVarCount, renderTemplate, renderFullText,
+  listWebhooks, createWebhook, sendText,
 };

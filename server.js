@@ -45,6 +45,15 @@ try {
   console.error('[Leads] تعذّر تحميل ميزة التوصيات — الموقع يعمل طبيعياً:', e.message);
 }
 
+// وحدة «وكيل التوظيف» (modules/staffing) — كلها مطفأة افتراضياً من صفحتها.
+// نفس العزل: فشل تحميلها لا يوقف شيئاً، وحذف مجلدها لا يكسر شيئاً.
+let staffing = null;
+try {
+  staffing = require('./modules/staffing');
+} catch (e) {
+  console.error('[Staffing] تعذّر تحميل وحدة وكيل التوظيف — الموقع يعمل طبيعياً:', e.message);
+}
+
 const seoCities     = jobsRouter.CITIES;   // بيانات المدن مضمّنة داخل الراوتر (تُرفَع مع الكود)
 
 const app = express();
@@ -67,6 +76,10 @@ app.use(helmet({
 // View engine
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
+
+// مسارات الوحدة العامة (webhooks الردود + طلبات النقص) قبل محلّل JSON العام: التحقق
+// من توقيع الردود يحتاج الجسم الخام كما وصل، فلكل مسار محلّله الخاص، ولا تمر بالجلسة.
+if (staffing) staffing.mountPublic(app);
 
 // Body parsers — حد أقصى 2MB لمنع هجمات الـ payload الضخمة
 app.use(express.json({ limit: '2mb' }));
