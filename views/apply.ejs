@@ -53,6 +53,7 @@
         "sameAs": [
           "https://artalsecurity.com",
           "https://jobs.artalsecurity.com",
+          "<%= waChannelUrl %>",
           "https://t.me/artalgroup1",
           "https://t.snapchat.com/O9T1Eyj9",
           "https://www.linkedin.com/company/artalgroup/",
@@ -665,6 +666,11 @@
         </div>
       </form>
     </div>
+
+    <!-- قناة واتساب: بعد النموذج لا قبله، حتى لا تُخرج الزائر قبل إرسال طلبه -->
+    <div class="max-w-3xl mx-auto mt-8">
+      <%- include('partials/wa-channel', { place: 'apply' }) %>
+    </div>
   </section>
 </main>
 
@@ -791,6 +797,7 @@
     </div>
     <!-- روابط التواصل الاجتماعي -->
     <div class="flex flex-wrap justify-center gap-3 mb-8">
+      <a href="<%= waChannelUrl %>" target="_blank" rel="noopener" class="bg-white/10 hover:bg-white/20 rounded-full px-4 py-2 text-sm transition">قناة واتساب</a>
       <a href="https://www.linkedin.com/company/artalgroup/" target="_blank" rel="noopener" class="bg-white/10 hover:bg-white/20 rounded-full px-4 py-2 text-sm transition">LinkedIn</a>
       <a href="https://www.instagram.com/artal_group.sa/" target="_blank" rel="noopener" class="bg-white/10 hover:bg-white/20 rounded-full px-4 py-2 text-sm transition">Instagram</a>
       <a href="https://twitter.com/ArtalGroupSA" target="_blank" rel="noopener" class="bg-white/10 hover:bg-white/20 rounded-full px-4 py-2 text-sm transition">X (تويتر)</a>

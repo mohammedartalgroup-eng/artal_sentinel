@@ -35,6 +35,9 @@ router.get('/', async (req, res) => {
             <div class="text-6xl mb-6">🔒</div>
             <h1 class="text-2xl font-bold mb-4">التوظيف متوقف مؤقتاً</h1>
             <p class="text-slate-300">شكراً لاهتمامك بالانضمام إلى فريقنا.<br>نحن لا نستقبل طلبات حالياً — يرجى المراجعة لاحقاً.</p>
+            <p class="text-slate-300 mt-6">تابع قناة مجموعة شركات أرتال على واتساب لتصلك عروضنا الوظيفية الجديدة فور نشرها.</p>
+            <a href="${req.app.locals.waChannelUrl}" target="_blank" rel="noopener"
+               style="display:inline-block;margin-top:1rem;background:#fff;color:#075E54;font-weight:700;padding:.75rem 1.5rem;border-radius:.5rem">متابعة القناة على واتساب</a>
           </div>
         </body>
         </html>

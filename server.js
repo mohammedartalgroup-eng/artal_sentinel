@@ -59,6 +59,9 @@ const seoCities     = jobsRouter.CITIES;   // بيانات المدن مضمّن
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// قناة واتساب «مجموعة شركات أرتال» — تظهر في صفحة التقديم وبعد الإرسال وعند توقف التوظيف
+app.locals.waChannelUrl = 'https://whatsapp.com/channel/0029VaKw63t4tRrmqDbwgD1Q';
+
 // ─── Security Headers (Helmet) ────────────────────────────────────────────────
 // CSP مُعطَّل مؤقتاً لأن الصفحات تستخدم Tailwind CDN — يُفعَّل لاحقاً مع self-hosted assets
 app.use(helmet({
